@@ -121,6 +121,7 @@ enum Item {
     Plays(usize),
     Outfit(usize),
     Wardrobe(usize),
+    OriginalTattoos(usize),
     Body(usize),
     Moves(usize),
     Places,
@@ -137,6 +138,9 @@ fn under(lead: usize) -> Vec<Item> {
         return vec![Item::Moves(lead)];
     }
     let mut list = vec![Item::Outfit(lead), Item::Wardrobe(lead)];
+    if key == settings::VICKI_KEY {
+        list.push(Item::OriginalTattoos(lead));
+    }
     if settings::BODY_SWITCH && !settings::LEAD_KEYS.contains(&key) {
         list.push(Item::Body(lead));
     }
@@ -234,6 +238,7 @@ fn item_text(item: Item) -> (&'static str, String) {
             ("Outfit", if n == 0 { look.to_string() } else if look >= own { "Base skin".into() } else { format!("{look} of {}", n - 1) })
         }
         Item::Wardrobe(lead) => ("Wardrobe", on_off(settings::wardrobe(lead) != Wardrobe::Off)),
+        Item::OriginalTattoos(lead) => ("Original tattoos", on_off(settings::vicki_tattoos(lead))),
         Item::Body(lead) => ("Body", if settings::body_theirs(lead) { "Theirs".into() } else { format!("{}'s own", lead_name(lead)) }),
         Item::Moves(lead) => (
             "Moves",
@@ -264,6 +269,7 @@ fn item_help(item: Item) -> String {
                 format!("Clothes from the game's wardrobe and shops go on {}", short_name(lead))
             }
         }
+        Item::OriginalTattoos(_) => "Show Vicki's original tattoos. Changing this reapplies the selected outfit.".into(),
         Item::Body(lead) => {
             if settings::body_theirs(lead) {
                 format!("{}'s own body, as {}; load a save to switch body", short_name(lead), lead_name(lead))
@@ -326,6 +332,9 @@ fn change(item: Item, step: i32) {
             let w = if settings::wardrobe(lead) == Wardrobe::Off { on } else { Wardrobe::Off };
             settings::set_wardrobe(lead, w);
             crate::log(&format!("menu: {}'s wardrobe {}", lead_name(lead), if w == Wardrobe::Off { "OFF" } else { "ON" }));
+        }
+        Item::OriginalTattoos(lead) => {
+            settings::set_vicki_tattoos(lead, !settings::vicki_tattoos(lead));
         }
         Item::Body(lead) => {
             settings::set_body(lead, !settings::body_theirs(lead));

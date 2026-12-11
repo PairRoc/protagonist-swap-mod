@@ -119,6 +119,7 @@ Lucia and Jason each have a card. Up/Down choose a row, Left/Right change it, F5
 
 - **Lucia plays as** / **Jason plays as**: the character, or Herself / Himself. Both start as themselves. Left/Right steps through the main cast; **Enter** (or A) opens the list of everyone.
 - **Outfit** (under a character): that character's own outfit, from 0. Picking one keeps it. Vicki has one more after her last, **Base skin**.
+- **Original tattoos** (Vicki only): **On** keeps Vicki's original tattoos (the default). **Off** hides the known body decoration pieces and may also change some skin colouring. The setting is saved separately for Lucia and Jason. Changing it reapplies the selected outfit from the F5 menu.
 - **Wardrobe** (under a character): **On**, clothes from the game's wardrobe and shops go on the character; **Off**, the character stays in the outfit above. On is the default.
 - **Body** (under a character): Lucia's or Jason's skeleton (the default), or the character's own. Applies after a load. Not shown when Lucia plays as Jason or Jason as Lucia.
 - **Moves**: their own, the other protagonist's, or (with the character's own body) the character's. Applies after a load.

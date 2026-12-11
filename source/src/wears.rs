@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 
 use crate::hook::{self, Patch, Regs};
 use crate::mem;
-use crate::settings::{self, Wardrobe};
+use crate::settings::{self, VICKI_KEY, Wardrobe};
 
 fn say(text: std::fmt::Arguments) {
     crate::log(&text.to_string());
@@ -71,8 +71,13 @@ const MOST_LOOKS: usize = 128;
 /// piece, on the same CNF 1.2.0, has the colour and clean lips). It is the colour layer of
 /// those places as well as of the lips, as the first reading of 2026-12-02 had it ("the
 /// chest's surface"), and the version the user chose then (test E) kept it.
-const VICKI_KEY: u64 = 0x6307_3d1e_e4a0_783a;
 const BASE_SKIN_OFF: [u32; 4] = [0x5981_b546, 0x5445_1fcd, 0x11a1_bdcf, 0xb987_1841];
+
+/// Vicki's body decoration components, paired with the wardrobe they are filed under.
+const VICKI_DECORATIONS: [(u32, u32); 2] = [
+    (0x4ddc_4266, 0x44e2_1c90),
+    (0xa18d_b6f1, 0x44e2_1c90),
+];
 
 const LUCIA_KEY: u64 = 0x6b13_b6b4_3f95_9856;
 const JASON_KEY: u64 = 0xfbf1_dae4_1545_b75d;
@@ -164,8 +169,10 @@ pub struct Lead {
     skin_made: AtomicBool,
     skin_stale: AtomicBool,
     skin_retry: AtomicUsize,
-    /// What the every-frame hook last acted on: the character's key, the look, whether off.
-    seen: Mutex<Option<(u64, usize, bool)>>,
+    /// Composed appearance with Vicki's selected decoration pieces removed.
+    filtered_look: Mutex<FilteredLook>,
+    /// The last character, outfit, mod-off flag and tattoo filter applied by the game thread.
+    seen: Mutex<Option<(u64, usize, bool, bool)>>,
 }
 
 impl Lead {
@@ -195,6 +202,12 @@ impl Lead {
             skin_made: AtomicBool::new(false),
             skin_stale: AtomicBool::new(false),
             skin_retry: AtomicUsize::new(0),
+            filtered_look: Mutex::new(FilteredLook {
+                state: 0,
+                session: 0,
+                source: None,
+                look: Sixteen([0; 16]),
+            }),
             seen: Mutex::new(None),
         }
     }
@@ -510,49 +523,10 @@ impl Lead {
             return None;
         };
         let pieces: Pieces = whole.iter().filter(|p| !BASE_SKIN_OFF.contains(&p.0)).copied().collect();
-        let c = composer();
-        let mut out = Sixteen([0; 16]);
-        let (place, blocks) = (Sixteen([0; 16]), [[0u8; 32]; 2]);
         let stale = self.skin_stale.swap(false, Relaxed);
-        let mut made = false;
-        // SAFETY: on the game's own thread, under the game's lock for its composer, with a state
-        // that is ours; the routines get the arguments the game's own composer gives them (as
-        // the test builds 0.5.3 to 0.5.6 did).
-        unsafe {
-            (c.lock)(c.the_lock);
-            let mut state = self.skin_state.load(Relaxed) as u32;
-            if state != 0 && stale {
-                // The state of the session before is given back first.
-                (c.clear)(state);
-                (c.release)(state);
-                state = 0;
-            }
-            if state == 0 {
-                let (mut fresh, mut reused) = (0u32, 0u8);
-                (c.alloc)(&mut fresh, &mut reused, 1);
-                if fresh != 0 && fresh != u32::MAX {
-                    state = fresh;
-                }
-                self.skin_state.store(state as usize, Relaxed);
-            }
-            if state != 0 {
-                (c.clear)(state);
-                for piece in &pieces {
-                    let pair = [piece.0, piece.1];
-                    (c.add)(pair.as_ptr(), state, 0, 0);
-                }
-                let entry = (c.entry_of)(state) as usize;
-                if entry >= 0x1_0000 && mem::u32(entry + 4).is_some() {
-                    if mem::u32(entry + 4) == Some(0) {
-                        ((entry + 4) as *mut u32).write_unaligned(filed ^ 0x5a5a_0015);
-                    }
-                    (c.recompute)(entry as u64);
-                    (c.make)(out.0.as_mut_ptr(), entry as u64, 1, place.0.as_ptr(), blocks[0].as_ptr(), blocks[1].as_ptr());
-                    made = out.0[..8] != [0u8; 8];
-                }
-            }
-            (c.unlock)(c.the_lock);
-        }
+        let mut state = self.skin_state.load(Relaxed) as u32;
+        let made = compose_pieces(&pieces, &mut state, stale, filed ^ 0x5a5a_0015);
+        self.skin_state.store(state as usize, Relaxed);
         say(format_args!(
             "{} wears: {who}'s base skin: look {} has {} pieces, {} left out, {} put together: {}",
             self.name,
@@ -560,14 +534,10 @@ impl Lead {
             whole.len(),
             whole.len() - pieces.len(),
             pieces.len(),
-            if made { format!("the look made is {:02x?}", &out.0[..12]) } else { "no look came of it".to_string() }
+            made.as_ref().map_or_else(|| "no look came of it".to_string(), |out| format!("the look made is {:02x?}", &out.0[..12]))
         ));
-        if !made {
-            return None;
-        }
-        if let Ok(mut held) = self.wearing_pieces.lock() {
-            *held = pieces;
-        }
+        let out = made?;
+        self.remember_worn_pieces(pieces);
         self.skin_made.store(true, Relaxed);
         Some(out.0)
     }
@@ -950,10 +920,69 @@ impl Lead {
 
     /// Reads the pieces of the look the lead now wears, for the guard, and writes them down.
     fn note_pieces(&self, look: usize, _who: &str) {
-        let pieces = look_pieces(look as u64).unwrap_or_default();
+        self.remember_worn_pieces(look_pieces(look as u64).unwrap_or_default());
+    }
+
+    fn strip_vicki_decorations(&self) -> bool {
+        settings::character(self.index).key == VICKI_KEY
+            && !settings::vicki_tattoos(self.index)
+            && !settings::restore()
+    }
+
+    fn remember_worn_pieces(&self, mut pieces: Pieces) {
+        if self.strip_vicki_decorations() {
+            pieces.retain(|p| !VICKI_DECORATIONS.contains(p));
+        }
         if let Ok(mut held) = self.wearing_pieces.lock() {
             *held = pieces;
         }
+    }
+
+    /// Filter the appearance the game is about to use, including outfits made by the wardrobe.
+    fn without_vicki_decorations(&self, appearance: u64) -> u64 {
+        if !self.strip_vicki_decorations()
+            || self.other.load(Relaxed) != VICKI_KEY
+            || appearance < 0x1_0000
+        {
+            return appearance;
+        }
+        let mut source = [0; 12];
+        if !mem::bytes(appearance as usize, &mut source) || !matches!(source[8] & 0xf, 3 | 4) {
+            return appearance;
+        }
+        // A reentrant appearance request can use its original look without waiting on this one.
+        let Ok(mut cached) = self.filtered_look.try_lock() else {
+            return appearance;
+        };
+        let session = VICKI_FILTER_SESSION.load(Relaxed);
+        if cached.session == session && cached.source == Some(source) {
+            return cached.look.0.as_ptr() as u64;
+        }
+
+        let Some(mut pieces) = look_pieces(appearance) else {
+            return appearance;
+        };
+        let removed: Pieces = pieces.iter().filter(|p| VICKI_DECORATIONS.contains(p)).copied().collect();
+        if removed.is_empty() {
+            return appearance;
+        }
+        pieces.retain(|p| !VICKI_DECORATIONS.contains(p));
+        if pieces.is_empty() {
+            return appearance;
+        }
+
+        let filed = u32::from_le_bytes([source[4], source[5], source[6], source[7]]);
+        let stale = cached.session != session;
+        cached.source = None;
+        cached.session = session;
+        let Some(out) = compose_pieces(&pieces, &mut cached.state, stale, filed ^ 0x5a5a_0022 ^ self.index as u32) else {
+            say(format_args!("{} wears: Vicki decoration filter could not compose look {:02x?}", self.name, source));
+            return appearance;
+        };
+        cached.look = out;
+        cached.source = Some(source);
+        say(format_args!("{} wears: Vicki decoration filter kept out {}", self.name, shown(&removed)));
+        cached.look.0.as_ptr() as u64
     }
 }
 /// The lead whose model record is `record`, if the game's map has that lead yet.
@@ -1120,6 +1149,55 @@ fn composer() -> Composer {
 #[repr(C, align(16))]
 struct Sixteen([u8; 16]);
 
+struct FilteredLook {
+    state: u32,
+    session: usize,
+    source: Option<[u8; 12]>,
+    look: Sixteen,
+}
+
+static VICKI_FILTER_SESSION: AtomicUsize = AtomicUsize::new(0);
+
+/// The look descriptor and its composer state are kept together by the caller.
+fn compose_pieces(pieces: &[(u32, u32)], state: &mut u32, stale: bool, filed: u32) -> Option<Sixteen> {
+    let c = composer();
+    let mut out = Sixteen([0; 16]);
+    let (place, blocks) = (Sixteen([0; 16]), [[0u8; 32]; 2]);
+    // SAFETY: on the game's thread, under its composer lock, using only our own state.
+    unsafe {
+        (c.lock)(c.the_lock);
+        if *state != 0 && stale {
+            (c.clear)(*state);
+            (c.release)(*state);
+            *state = 0;
+        }
+        if *state == 0 {
+            let (mut fresh, mut reused) = (0u32, 0u8);
+            (c.alloc)(&mut fresh, &mut reused, 1);
+            if fresh != 0 && fresh != u32::MAX {
+                *state = fresh;
+            }
+        }
+        if *state != 0 {
+            (c.clear)(*state);
+            for &(component, wardrobe) in pieces {
+                let pair = [component, wardrobe];
+                (c.add)(pair.as_ptr(), *state, 0, 0);
+            }
+            let entry = (c.entry_of)(*state) as usize;
+            if entry >= 0x1_0000 && mem::u32(entry + 4).is_some() {
+                if mem::u32(entry + 4) == Some(0) {
+                    ((entry + 4) as *mut u32).write_unaligned(filed);
+                }
+                (c.recompute)(entry as u64);
+                (c.make)(out.0.as_mut_ptr(), entry as u64, 1, place.0.as_ptr(), blocks[0].as_ptr(), blocks[1].as_ptr());
+            }
+        }
+        (c.unlock)(c.the_lock);
+    }
+    (out.0[..8] != [0u8; 8]).then_some(out)
+}
+
 fn wears_said(lead: &Lead, what: &str, appearance: u64, ped: u64, asker: u64) {
     let n = WEARS_SAID.fetch_add(1, Relaxed);
     if n >= 20_000 {
@@ -1174,6 +1252,10 @@ unsafe extern "C" fn outfit_entered(regs: *mut Regs) {
                 wears_said(lead, "body: theirs: dressed in the look picked", regs.rdx, regs.rcx, regs.ret);
                 regs.rdx = look;
             }
+            // The model is shared with the story NPC, so only the active player is filtered here.
+            if regs.rcx == local_player() {
+                regs.rdx = lead.without_vicki_decorations(regs.rdx);
+            }
             return;
         }
         // "Swap places": a ped of the character a lead plays as.
@@ -1193,6 +1275,9 @@ unsafe extern "C" fn outfit_entered(regs: *mut Regs) {
         }
         None if wearing => wears_said(lead, "dressed in a look left as it is", regs.rdx, regs.rcx, regs.ret),
         None => {}
+    }
+    if wearing {
+        regs.rdx = lead.without_vicki_decorations(regs.rdx);
     }
 }
 
@@ -2038,7 +2123,7 @@ unsafe extern "C" fn build_entered(regs: *mut Regs) {
         wears_said(lead, "body: theirs (experimental): built from the character's own model, in the look picked", regs.rdx, 0, regs.ret);
         regs.rcx = (regs.rcx & !u64::from(NO_MODEL)) | other;
         if look != 0 {
-            regs.rdx = look;
+            regs.rdx = lead.without_vicki_decorations(look);
         }
         return;
     }
@@ -2046,6 +2131,9 @@ unsafe extern "C" fn build_entered(regs: *mut Regs) {
         lead.files_this_session(look);
         wears_said(lead, if wearing { "built in the other look" } else { "built in their own default look" }, regs.rdx, 0, regs.ret);
         regs.rdx = look;
+    }
+    if wearing {
+        regs.rdx = lead.without_vicki_decorations(regs.rdx);
     }
 }
 
@@ -2064,6 +2152,7 @@ unsafe extern "C" fn create_entered(_regs: *mut Regs) {
     MERGES_SAID.store(0, Relaxed);
     KEPT_OUT_SAID.store(0, Relaxed);
     KEPT_STATE.store(0, Relaxed);
+    VICKI_FILTER_SESSION.fetch_add(1, Relaxed);
     // Test 20: what the game put on the leads went with the session before.
     if let Ok(mut view) = GAME_VIEW.lock() {
         *view = [None, None];
@@ -2114,7 +2203,7 @@ unsafe extern "C" fn create_entered(_regs: *mut Regs) {
 }
 
 /// Before the game's every-frame removal of peds, on its own thread: acts on a change of a
-/// lead's character or look, or of the mod on/off.
+/// lead's character, outfit, Vicki tattoo setting, or the mod on/off.
 unsafe extern "C" fn tick(_regs: *mut Regs) {
     if TICKS.fetch_add(1, Relaxed) == 0 {
         say(format_args!("the every-frame hook runs"));
@@ -2133,7 +2222,7 @@ unsafe extern "C" fn tick(_regs: *mut Regs) {
             }
         }
         let key = settings::character(lead.index).key;
-        let now = (key, settings::look(lead.index), settings::restore() || key == 0);
+        let now = (key, settings::look(lead.index), settings::restore() || key == 0, lead.strip_vicki_decorations());
         let before = {
             let Ok(mut seen) = lead.seen.lock() else { continue };
             seen.replace(now)
@@ -2150,7 +2239,11 @@ unsafe extern "C" fn tick(_regs: *mut Regs) {
                 lead.take_off();
             }
         } else {
-            say(format_args!("{} now plays as {who}, look {}", lead.name, now.1));
+            if before.3 != now.3 && before.0 == now.0 && !before.2 {
+                say(format_args!("{} keeps Vicki's original tattoos: {}", lead.name, if now.3 { "OFF" } else { "ON" }));
+            } else {
+                say(format_args!("{} now plays as {who}, look {}", lead.name, now.1));
+            }
             if lead.wearing() {
                 lead.put_on();
             } else {

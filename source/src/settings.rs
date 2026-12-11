@@ -27,6 +27,7 @@ pub struct Character {
 
 /// The leads: 0 Lucia, 1 Jason.
 pub const LEADS: usize = 2;
+pub const VICKI_KEY: u64 = 0x6307_3d1e_e4a0_783a;
 
 /// The characters seen working for each lead (by id), in the order the menu has had them: the
 /// "main cast", first in the lead's list. Everyone else of `roster::ALL` follows, for both leads
@@ -229,6 +230,7 @@ static LOOK: [AtomicUsize; LEADS] = [AtomicUsize::new(0), AtomicUsize::new(0)];
 /// On unless the file says off: Lucia's 2 (the wardrobe's things go on, an outfit made for
 /// Lucia herself does not), Jason's 1.
 static WARDROBE: [AtomicU8; LEADS] = [AtomicU8::new(2), AtomicU8::new(1)];
+static VICKI_TATTOOS: [AtomicBool; LEADS] = [AtomicBool::new(true), AtomicBool::new(true)];
 static RESTORE: AtomicBool = AtomicBool::new(false);
 /// "Swap places" (alpha 1.3): the character a lead plays as is shown as that lead wherever the
 /// game has them, so that no scene shows the same character twice (off unless the file or the
@@ -267,6 +269,14 @@ pub fn wardrobe(lead: usize) -> Wardrobe {
     }
 }
 
+pub fn vicki_tattoos(lead: usize) -> bool {
+    VICKI_TATTOOS[lead].load(Relaxed)
+}
+
+fn vicki_tattoos_text(lead: usize) -> &'static str {
+    if vicki_tattoos(lead) { "on" } else { "off" }
+}
+
 /// The mod off: nobody is dressed in another look, and Lucia gets her own look back.
 pub fn restore() -> bool {
     RESTORE.load(Relaxed)
@@ -289,6 +299,7 @@ const HEAD: &str = "\
 ; lucia: lucia (herself), or a character's id as the F5 picker lists them (vicki, mandy, baelux, roxy, raul, mia, kat, ...).   lucia_look: that character's outfit, from 0.
 ; wardrobe: off (always the look above) or on (the game's wardrobe, barber and shops on Lucia).
 ; jason_wardrobe: off or on, the same for Jason.
+; lucia_vicki_tattoos, jason_vicki_tattoos: keep Vicki's original tattoos (on by default).
 ; jason: jason (himself), or a character's id (cal, boobie, drequan, raul, brian, vicki, mattia, ...).   jason_look: that character's outfit, from 0.
 ; swap_places: on, the character a lead plays as is shown as that lead (no doubles in scenes); off, as the game has them.
 ; lucia_body, jason_body: own (the lead keeps their own skeleton and wears the character's look) or theirs (EXPERIMENTAL: the lead is built from the character's own model; shows after a load).
@@ -305,7 +316,7 @@ pub fn file() -> Option<PathBuf> {
 fn text_now() -> String {
     let head: String = HEAD.lines().map(|l| format!("{l}\r\n")).collect();
     format!(
-        "{head}mod = {}\r\nlucia = {}\r\nlucia_look = {}\r\nwardrobe = {}\r\njason = {}\r\njason_look = {}\r\njason_wardrobe = {}\r\nswap_places = {}\r\nlucia_was_swapped = {}\r\njason_was_swapped = {}\r\nlucia_body = {}\r\njason_body = {}\r\nlucia_moves = {}\r\njason_moves = {}\r\nmenu_key = {}\r\nlend_extra = {}\r\nlucia_recent = {}\r\njason_recent = {}\r\n",
+        "{head}mod = {}\r\nlucia = {}\r\nlucia_look = {}\r\nwardrobe = {}\r\njason = {}\r\njason_look = {}\r\njason_wardrobe = {}\r\nlucia_vicki_tattoos = {}\r\njason_vicki_tattoos = {}\r\nswap_places = {}\r\nlucia_was_swapped = {}\r\njason_was_swapped = {}\r\nlucia_body = {}\r\njason_body = {}\r\nlucia_moves = {}\r\njason_moves = {}\r\nmenu_key = {}\r\nlend_extra = {}\r\nlucia_recent = {}\r\njason_recent = {}\r\n",
         if restore() { "off" } else { "on" },
         character(0).id,
         look(0),
@@ -313,6 +324,8 @@ fn text_now() -> String {
         character(1).id,
         look(1),
         if wardrobe(1) == Wardrobe::Off { "off" } else { "on" },
+        vicki_tattoos_text(0),
+        vicki_tattoos_text(1),
         if swap_places() { "on" } else { "off" },
         if swapped(0) { "yes" } else { "no" },
         if swapped(1) { "yes" } else { "no" },
@@ -329,7 +342,7 @@ fn text_now() -> String {
 
 fn summary() -> String {
     format!(
-        "settings: mod {}, Lucia as {} look {}, wardrobe {:?}, Jason as {} look {}, wardrobe {:?}, swap places {}",
+        "settings: mod {}, Lucia as {} look {}, wardrobe {:?}, Jason as {} look {}, wardrobe {:?}, swap places {}, Vicki tattoos Lucia {} / Jason {}",
         if restore() { "OFF" } else { "ON" },
         character(0).name,
         look(0),
@@ -337,7 +350,9 @@ fn summary() -> String {
         character(1).name,
         look(1),
         wardrobe(1),
-        if swap_places() { "ON" } else { "OFF" }
+        if swap_places() { "ON" } else { "OFF" },
+        vicki_tattoos_text(0),
+        vicki_tattoos_text(1),
     )
 }
 
@@ -351,6 +366,7 @@ pub fn reload() -> Option<String> {
     }
     let text = std::fs::read_to_string(&path).ok()?;
     let before = summary();
+    let mut vicki_tattoos = [true; LEADS];
     for line in text.lines() {
         let line = line.split(';').next().unwrap_or("").trim();
         let Some((k, v)) = line.split_once('=') else { continue };
@@ -369,6 +385,10 @@ pub fn reload() -> Option<String> {
                 Relaxed,
             ),
             "jason_wardrobe" => WARDROBE[1].store(if matches!(v.as_str(), "off" | "0") { 0 } else { 1 }, Relaxed),
+            "lucia_vicki_tattoos" | "jason_vicki_tattoos" => {
+                let lead = usize::from(k == "jason_vicki_tattoos");
+                vicki_tattoos[lead] = !matches!(v.as_str(), "off" | "0");
+            }
             "swap_places" => PLACES.store(matches!(v.as_str(), "on" | "1"), Relaxed),
             "lucia_body" => BODY[0].store(v == "theirs", Relaxed),
             "jason_body" => BODY[1].store(v == "theirs", Relaxed),
@@ -429,6 +449,9 @@ pub fn reload() -> Option<String> {
             _ => {}
         }
     }
+    for (setting, keep) in VICKI_TATTOOS.iter().zip(vicki_tattoos) {
+        setting.store(keep, Relaxed);
+    }
     // A file of an earlier version, or one written by hand, with a character for Lucia: she has
     // played as someone else. Kept in the file from here on.
     for lead in 0..LEADS {
@@ -481,6 +504,12 @@ pub fn set_wardrobe(lead: usize, w: Wardrobe) {
         },
         Relaxed,
     );
+    save();
+}
+
+pub fn set_vicki_tattoos(lead: usize, keep: bool) {
+    let _held = FILE.lock().unwrap_or_else(|e| e.into_inner());
+    VICKI_TATTOOS[lead].store(keep, Relaxed);
     save();
 }
 
