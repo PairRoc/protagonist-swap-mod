@@ -73,10 +73,10 @@ const MOST_LOOKS: usize = 128;
 /// chest's surface"), and the version the user chose then (test E) kept it.
 const BASE_SKIN_OFF: [u32; 4] = [0x5981_b546, 0x5445_1fcd, 0x11a1_bdcf, 0xb987_1841];
 
-/// Vicki's body decoration components, paired with the wardrobe they are filed under.
+/// Decoration kits carried with Vicki's head appearance, paired with their base variant.
 const VICKI_DECORATIONS: [(u32, u32); 2] = [
-    (0x4ddc_4266, 0x44e2_1c90),
-    (0xa18d_b6f1, 0x44e2_1c90),
+    (0x9349_b1d7, 0x44e2_1c90),
+    (0x56c8_472f, 0x44e2_1c90),
 ];
 
 const LUCIA_KEY: u64 = 0x6b13_b6b4_3f95_9856;
@@ -436,6 +436,8 @@ impl Lead {
             say(format_args!("  the player is not {} now: it shows when the game next dresses them", self.name));
             return true;
         }
+        // Resolve the outfit record and its token for the same appearance passed to dress.
+        let look = self.without_vicki_decorations(look as u64) as usize;
         // SAFETY: two of the game's routines with the arguments its own code gives them.
         let (record_of, dress): (OutfitRecordOf, Dress) = unsafe { (std::mem::transmute(at(OUTFIT_RECORD_OF)), std::mem::transmute(at(DRESS))) };
         // SAFETY: as above, on the game's own thread.
@@ -981,7 +983,10 @@ impl Lead {
         };
         cached.look = out;
         cached.source = Some(source);
-        say(format_args!("{} wears: Vicki decoration filter kept out {}", self.name, shown(&removed)));
+        say(format_args!(
+            "{} wears: Vicki decoration filter kept out {} (source {:02x?}, composed {:02x?})",
+            self.name, shown(&removed), source, &cached.look.0[..12]
+        ));
         cached.look.0.as_ptr() as u64
     }
 }
