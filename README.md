@@ -99,7 +99,7 @@ By default the character goes on Lucia's or Jason's skeleton. Set **Body** to th
 The game still treats them as Lucia or Jason: the protagonist's voice, fighting, phone, missions, and health, stamina and focus with their levels from the workout app.
 
 - **A change of body applies after a load.** Pick it in F5, save, load that save.
-- **Outfits come from the F5 menu.** With their own body, the character wears their own outfits (the **Outfit** row). The game's wardrobe and shops sell clothes made for Lucia's and Jason's bodies, which don't fit another skeleton, so they are not used; with Body set to Lucia's or Jason's, the wardrobe works as before.
+- **Wardrobe on with their own body (experimental).** The game can apply its assembled outfits, including barber changes, while keeping the chosen character's skeleton. Clothes made for Lucia or Jason can display incorrectly on another skeleton. **Wardrobe Off** uses the outfit selected in F5.
 
 ## Moves
 
@@ -159,7 +159,6 @@ A save made as another character keeps that character's clothes as the protagoni
 - If you set Lucia or Jason back to themselves on an older version and they look wrong after updating: pick any character for them once in F5, then switch back.
 - **Swap places** is new: seen working with Vicki and Mandy in place of Lucia. Jason's side works the same way but has not been played yet.
 - **Their own body is new.** Played with Vicki and Mandy for Lucia and Cal, Mandy and Raul for Jason. Fights, phone calls and respawns have had less play than walking around; tell us what breaks.
-- **With their own body, the game's wardrobe is not used** (see "Their own body"). Dress the character from the Outfit row in F5.
 - **After switching between Lucia and Jason** with their own body on both, if a bar looks wrong, save and load once.
 - **A change of Body or Moves applies after a load**, not at once.
 
@@ -206,7 +205,7 @@ A save made as another character keeps that character's clothes as the protagoni
 
 ## Planned for the next update
 
-**The wardrobe with their own body:** each character's own outfits in the in-game wardrobe, and their hairstyles at the barber.
+**Character-specific catalogues:** each character's own outfits in the in-game wardrobe, and their hairstyles at the barber.
 
 ## Reporting a problem
 

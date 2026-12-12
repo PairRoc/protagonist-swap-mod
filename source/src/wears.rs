@@ -812,9 +812,8 @@ impl Lead {
     /// character's own model, skeleton and all, where otherwise the lead keeps their own model
     /// and wears the character's look. Asked for the other kind (a man for Lucia, a woman for
     /// Jason): on the lead's own skeleton such a look has stretched hands (2026-12-07). What it
-    /// costs is not known yet; expected: the game's wardrobe does not fit (every outfit it
-    /// puts together is replaced by the look picked), and what the game does by the lead's
-    /// model may not happen. Takes effect when the ped is next built (a load). No side effects.
+    /// costs is not known yet. Clothes made for the lead's skeleton can fit this model
+    /// incorrectly. Takes effect when the ped is next built (a load). No side effects.
     fn body_theirs(&self) -> bool {
         let key = settings::character(self.index).key;
         settings::body_theirs(self.index)
@@ -829,8 +828,8 @@ impl Lead {
 
     /// "Body: theirs": the look to put on a ped of the character's model in place of
     /// `appearance`: the look picked, unless what is asked for is that look, one of the
-    /// character's own ordinary looks (the game's own ped of that character keeps its looks),
-    /// or a single piece the game adds.
+    /// character's own ordinary looks, a single piece the game adds, or a composed look
+    /// allowed by the wardrobe setting.
     fn body_worn(&self, appearance: u64) -> Option<u64> {
         let look = self.look.load(Relaxed) as u64;
         if look == 0 || appearance < 0x1_0000 {
@@ -844,16 +843,12 @@ impl Lead {
         if kind == 1 || (kind == 4 && filed as usize == self.filed.load(Relaxed)) {
             return None;
         }
-        // Test 26 (2026-12-09): a story script that re-dresses the lead over and over (the pendant
-        // loop) made the lead flicker with Body: Theirs, with the wardrobe on or off: this path
-        // replaced every outfit. Now as on the lead's own body: with the wardrobe on, the game's
-        // composed outfits go on; with it off, an outfit the game composed that already is the
-        // picked look piece for piece (what test 18's fit at the merge makes of it) is left alone.
-        // Test 29: the wardrobe setting is not followed here any more: the game's own wardrobe
-        // outfits are made of the lead's clothing, which does not fit another model (the user saw
-        // Jason on Raul's body invisible with the wardrobe on, 2026-12-09). On a character's own
-        // body the lead always wears the character's outfits; only the no-flicker rule stays.
         if kind == 3 {
+            // With the wardrobe off, the composer can still produce the exact picked look.
+            // Letting that through avoids re-dressing the same outfit repeatedly.
+            if settings::wardrobe(self.index) != Wardrobe::Off {
+                return None;
+            }
             if let Some(pieces) = look_pieces(appearance) {
                 let (held, of) = self.of_worn(&pieces);
                 if of > 0 && held == of && pieces.len() == of {
@@ -1407,8 +1402,10 @@ unsafe extern "C" fn piece_added(regs: *mut Regs) {
     let guarded = KEPT_STATE.load(Relaxed);
     if guarded != 0 && regs.rdx as u32 == guarded as u32 && NEUTRAL[0].load(Relaxed) != 0 {
         let lead = &LEADS[((guarded >> 32) as usize).saturating_sub(1).min(LEADS.len() - 1)];
-        let held = lead.wearing_pieces.lock().map(|worn| worn.contains(&piece)).unwrap_or(true);
-        if !held {
+        if !settings::restore()
+            && settings::wardrobe(lead.index) == Wardrobe::Off
+            && lead.wearing_pieces.lock().is_ok_and(|worn| !worn.contains(&piece))
+        {
             if KEPT_OUT_SAID.fetch_add(1, Relaxed) < 60 {
                 say(format_args!(
                     "{} wears: the game adds {:08x}:{:08x} by itself to the outfit it is putting together (state {:#x}, from game+{from:#x}); the look picked in F5 does not hold it and the wardrobe is OFF: kept out",
@@ -1768,7 +1765,7 @@ fn fit_states(new: u32, ret: u64, ids: &[u32], what: &str) {
     // the other states are emptied and the first of them is given the worn look's remaining
     // pieces. Base and items together are then the look picked in F5, piece for piece.
     for lead in &LEADS {
-        if !lead.known() || !lead.wearing() || (settings::wardrobe(lead.index) != Wardrobe::Off && !lead.body_theirs()) {
+        if !lead.known() || !lead.wearing() || settings::wardrobe(lead.index) != Wardrobe::Off {
             continue;
         }
         let worn: Pieces = lead.wearing_pieces.lock().map(|p| p.clone()).unwrap_or_default();
@@ -2130,14 +2127,21 @@ unsafe extern "C" fn build_entered(regs: *mut Regs) {
     }
     own_moves(lead, !(wearing && lead.body_theirs()) && !settings::restore());
     if wearing && lead.body_theirs() {
-        // "Body: theirs": the model's number is the character's, the look the one picked.
+        // "Body: theirs": use the character's model and keep a composed look with wardrobe on.
         let (other, look) = (lead.other_number.load(Relaxed) as u64, lead.look.load(Relaxed) as u64);
         lead.body_files();
         body_lend(lead);
-        wears_said(lead, "body: theirs (experimental): built from the character's own model, in the look picked", regs.rdx, 0, regs.ret);
+        let composed = settings::wardrobe(lead.index) != Wardrobe::Off
+            && mem::u8(regs.rdx as usize + 8).is_some_and(|kind| kind & 0xf == 3);
+        let (appearance, what) = if composed {
+            (regs.rdx, "body: theirs: built in the game's composed outfit")
+        } else {
+            (look, "body: theirs (experimental): built from the character's own model, in the look picked")
+        };
+        wears_said(lead, what, regs.rdx, 0, regs.ret);
         regs.rcx = (regs.rcx & !u64::from(NO_MODEL)) | other;
-        if look != 0 {
-            regs.rdx = lead.without_original_tattoos(look);
+        if appearance != 0 {
+            regs.rdx = lead.without_original_tattoos(appearance);
         }
         return;
     }
