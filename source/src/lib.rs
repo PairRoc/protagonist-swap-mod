@@ -45,7 +45,7 @@ use windows_sys::Win32::System::SystemServices::DLL_PROCESS_ATTACH;
 use windows_sys::Win32::System::Threading::{CreateThread, GetCurrentProcess, GetCurrentProcessId};
 
 
-const VERSION: &str = "alpha 2.2 (NPC tattoo filter test 1)";
+const VERSION: &str = "alpha 2.2 (NPC tattoo filter test 2)";
 
 /// The game this is for: game_scarlett_master.exe of the Xbox version 1.0.2.1, by its PE header.
 const GAME_MACHINE: u16 = 0x8664;
@@ -113,18 +113,21 @@ fn module_path(module: HMODULE) -> PathBuf {
 static LOG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub(crate) fn log(line: &str) {
-    let Some(path) = SELF_PATH.get() else { return };
+    write_log(line);
+}
+
+pub(crate) fn write_log(line: &str) -> bool {
+    let Some(path) = SELF_PATH.get() else { return false };
     let file = path.with_file_name("protagonist-swap.log");
     let _held = LOG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut t: SYSTEMTIME = unsafe { std::mem::zeroed() };
     unsafe { GetLocalTime(&mut t) };
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
-        let _ = writeln!(
-            f,
-            "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}  {line}",
-            t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds
-        );
-    }
+    let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file) else { return false };
+    writeln!(
+        f,
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}  {line}",
+        t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds
+    ).is_ok()
 }
 
 unsafe extern "system" fn worker(_: *mut c_void) -> u32 {

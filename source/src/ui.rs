@@ -122,6 +122,7 @@ enum Item {
     Outfit(usize),
     Wardrobe(usize),
     OriginalTattoos(usize),
+    OriginalTattooScan(usize),
     Body(usize),
     Moves(usize),
     Places,
@@ -132,7 +133,8 @@ enum Item {
 /// The items under a lead's "plays as": none while the lead is themselves; the body switch only
 /// where it is offered at all, and never for the other lead (a ped of that model is that lead's).
 fn under(lead: usize) -> Vec<Item> {
-    let key = settings::character(lead).key;
+    let donor = settings::character(lead);
+    let key = donor.key;
     if key == 0 {
         // Alpha 2.1: a lead as themselves can still fight like the other lead.
         return vec![Item::Moves(lead)];
@@ -140,6 +142,8 @@ fn under(lead: usize) -> Vec<Item> {
     let mut list = vec![Item::Outfit(lead), Item::Wardrobe(lead)];
     if !crate::wears::original_tattoo_pieces(key).is_empty() {
         list.push(Item::OriginalTattoos(lead));
+    } else if crate::wears::can_scan_original_tattoos(donor.id) {
+        list.push(Item::OriginalTattooScan(lead));
     }
     if settings::BODY_SWITCH && !settings::LEAD_KEYS.contains(&key) {
         list.push(Item::Body(lead));
@@ -243,6 +247,7 @@ fn item_text(item: Item) -> (&'static str, String) {
             let label = if key == settings::VICKI_KEY { "Original tattoos" } else { "Original tattoos (test)" };
             (label, on_off(settings::keep_original_tattoos(lead, key)))
         }
+        Item::OriginalTattooScan(lead) => ("Original tattoos (scan)", crate::wears::tattoo_scan_status(lead).into()),
         Item::Body(lead) => ("Body", if settings::body_theirs(lead) { "Theirs".into() } else { format!("{}'s own", lead_name(lead)) }),
         Item::Moves(lead) => (
             "Moves",
@@ -280,6 +285,7 @@ fn item_help(item: Item) -> String {
                 "Test toggle. Off removes the identified tattoo piece if the outfit uses it.".into()
             }
         }
+        Item::OriginalTattooScan(_) => "Log the selected outfit's parts to identify its tattoo kits.".into(),
         Item::Body(lead) => {
             if settings::body_theirs(lead) {
                 format!("{}'s own body, as {}; load a save to switch body", short_name(lead), lead_name(lead))
@@ -349,6 +355,7 @@ fn change(item: Item, step: i32) {
                 settings::toggle_original_tattoos(lead, key);
             }
         }
+        Item::OriginalTattooScan(lead) => crate::wears::request_tattoo_scan(lead),
         Item::Body(lead) => {
             settings::set_body(lead, !settings::body_theirs(lead));
             crate::log(&format!("menu: {}'s body: {}", lead_name(lead), if settings::body_theirs(lead) { "the character's (experimental)" } else { "their own" }));
