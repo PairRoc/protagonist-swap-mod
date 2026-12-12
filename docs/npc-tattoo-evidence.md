@@ -13,8 +13,6 @@ The pairs come from the [Save Garage presets](https://github.com/NotHGM/save-gar
 
 ## Documented tattoos awaiting exact pairs
 
-These donors show **Original tattoos (scan)** in F5. Select one of the donor's outfits and press Enter or A on that row. When it shows **Captured**, find `tattoo scan:` in `protagonist-swap.log` for the donor ID, model key, outfit index and every `kit:variant` pair. The selected outfit's parts include clothing and other appearance parts along with any tattoo kits.
-
 | Donor model | Documented area | Evidence |
 | --- | --- | --- |
 | `cs_abel`, `cs_monalisa`, `cs_zeek` | Upper body | [SixNG decoration set findings](https://github.com/holdmysocks/SixNG/issues/385#issuecomment-7248529070) |

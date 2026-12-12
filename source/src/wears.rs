@@ -84,62 +84,6 @@ pub fn original_tattoo_pieces(key: u64) -> &'static [(u32, u32)] {
     }
 }
 
-/// Donors with documented tattoos and no classified kit and variant pair yet.
-pub fn can_scan_original_tattoos(id: &str) -> bool {
-    matches!(
-        id,
-        "abel" | "andy" | "bledar" | "diego_lamora" | "gabriel" | "mario_the_dancer"
-            | "monalisa" | "santiago_lamora" | "shane" | "viper" | "zeek"
-    )
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ScanStatus {
-    Queued,
-    Captured,
-    Unavailable,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct TattooScan {
-    donor: u64,
-    outfit: usize,
-    status: ScanStatus,
-}
-
-static TATTOO_SCANS: Mutex<[Option<TattooScan>; settings::LEADS]> = Mutex::new([None; settings::LEADS]);
-
-pub fn request_tattoo_scan(lead: usize) {
-    let donor = settings::character(lead);
-    if settings::restore() || !can_scan_original_tattoos(donor.id) {
-        return;
-    }
-    if let Ok(mut scans) = TATTOO_SCANS.lock() {
-        scans[lead] = Some(TattooScan {
-            donor: donor.key,
-            outfit: settings::look(lead),
-            status: ScanStatus::Queued,
-        });
-    }
-}
-
-pub fn tattoo_scan_status(lead: usize) -> &'static str {
-    if settings::restore() {
-        return "Mod off";
-    }
-    let key = settings::character(lead).key;
-    let outfit = settings::look(lead);
-    let status = TATTOO_SCANS.lock().ok().and_then(|scans| {
-        scans[lead].filter(|scan| scan.donor == key && scan.outfit == outfit)
-    });
-    match status.map(|scan| scan.status) {
-        Some(ScanStatus::Queued) => "Queued",
-        Some(ScanStatus::Captured) => "Captured",
-        Some(ScanStatus::Unavailable) => "Try again",
-        None => "Log outfit",
-    }
-}
-
 const LUCIA_KEY: u64 = 0x6b13_b6b4_3f95_9856;
 const JASON_KEY: u64 = 0xfbf1_dae4_1545_b75d;
 
@@ -1004,52 +948,6 @@ impl Lead {
         }
     }
 
-    /// Read the requested donor's preset on the game thread after ordinary outfit updates.
-    fn scan_tattoo_outfit(&self) {
-        let Ok(scans) = TATTOO_SCANS.try_lock() else { return };
-        let Some(scan) = scans[self.index].filter(|scan| scan.status == ScanStatus::Queued) else { return };
-        drop(scans);
-        let donor = settings::character(self.index);
-        let selected = scan.donor == donor.key && scan.outfit == settings::look(self.index);
-        let status = if selected && !settings::restore() {
-            self.log_tattoo_outfit(donor, scan.outfit)
-        } else {
-            ScanStatus::Unavailable
-        };
-        if let Ok(mut scans) = TATTOO_SCANS.lock() {
-            if scans[self.index] == Some(scan) {
-                scans[self.index] = Some(TattooScan { status, ..scan });
-            }
-        }
-    }
-
-    fn log_tattoo_outfit(&self, donor: &settings::Character, requested: usize) -> ScanStatus {
-        let count = self.looks.load(Relaxed);
-        if self.other.load(Relaxed) != donor.key || self.status.load(Relaxed) != READY || count == 0 {
-            say(format_args!("tattoo scan: {} as {}: donor outfit not ready", self.name, donor.id));
-            return ScanStatus::Unavailable;
-        }
-        let index = requested.min(count - 1);
-        let number = self.other_number.load(Relaxed) as u32;
-        let (look, filed) = look_of(number, index);
-        let id = u32::from_le_bytes([look[0], look[1], look[2], look[3]]);
-        let look = Sixteen(look);
-        let pieces = if filed != 0 && filed as usize == self.filed.load(Relaxed) {
-            read_look_pieces(look.0.as_ptr() as u64, true).filter(|pieces| !pieces.is_empty())
-        } else {
-            None
-        };
-        let Some(pieces) = pieces else {
-            say(format_args!("tattoo scan: {} as {}, outfit {index}: parts unavailable", self.name, donor.id));
-            return ScanStatus::Unavailable;
-        };
-        let logged = crate::write_log(&format!(
-            "tattoo scan: {} as {} (model {:#018x}), outfit {index} of {count}, id {id:#010x}, filed {filed:#010x}: {} pieces: {}",
-            self.name, donor.id, donor.key, pieces.len(), shown(&pieces)
-        ));
-        if logged { ScanStatus::Captured } else { ScanStatus::Unavailable }
-    }
-
     /// Filter the appearance the game is about to use, including outfits made by the wardrobe.
     fn without_original_tattoos(&self, appearance: u64) -> u64 {
         let donor = settings::character(self.index);
@@ -1161,18 +1059,12 @@ fn shown(pieces: &[(u32, u32)]) -> String {
 /// session by look id and filed hash, and written to the log the first time. `None`: the look
 /// could not be read.
 fn look_pieces(asked: u64) -> Option<Pieces> {
-    read_look_pieces(asked, false)
-}
-
-fn read_look_pieces(asked: u64, retry_failed: bool) -> Option<Pieces> {
     let (Some(id), Some(filed)) = (mem::u32(asked as usize), mem::u32(asked as usize + 4)) else {
         return None;
     };
     if let Ok(seen) = PIECES_SEEN.lock() {
         if let Some((_, pieces)) = seen.iter().find(|s| s.0 == (id, filed)) {
-            if !retry_failed || pieces.as_ref().is_some_and(|pieces| !pieces.is_empty()) {
-                return pieces.clone();
-            }
+            return pieces.clone();
         }
     }
     type Alloc = unsafe extern "C" fn(*mut u32, *mut u8, u8);
@@ -1195,8 +1087,8 @@ fn read_look_pieces(asked: u64, retry_failed: bool) -> Option<Pieces> {
     let the_lock = at(0x0789_5ab8);
     let (mut state, mut reused) = (0u32, 0u8);
     let mut pieces: Option<Pieces> = None;
-    // SAFETY: on the game's own thread. We take the composer's lock and give the temporary
-    // state back before unlocking, as the game's composing routine does.
+    // SAFETY: on the game's own thread, at a request to dress a lead; the lock is taken and
+    // left as the game's composing routine does, and the state is ours until given back.
     unsafe {
         lock(the_lock);
         alloc(&mut state, &mut reused, 1);
@@ -1225,11 +1117,7 @@ fn read_look_pieces(asked: u64, retry_failed: bool) -> Option<Pieces> {
         }
     ));
     if let Ok(mut seen) = PIECES_SEEN.lock() {
-        if let Some((_, cached)) = seen.iter_mut().find(|s| s.0 == (id, filed)) {
-            if pieces.as_ref().is_some_and(|pieces| !pieces.is_empty()) {
-                *cached = pieces.clone();
-            }
-        } else if seen.len() < 4096 {
+        if seen.len() < 4096 {
             seen.push(((id, filed), pieces.clone()));
         }
     }
@@ -2382,9 +2270,6 @@ unsafe extern "C" fn tick(_regs: *mut Regs) {
                 lead.take_off();
             }
         }
-    }
-    for lead in &LEADS {
-        lead.scan_tattoo_outfit();
     }
     IN_TICK.store(false, Relaxed);
 }
