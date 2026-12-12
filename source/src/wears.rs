@@ -73,11 +73,16 @@ const MOST_LOOKS: usize = 128;
 /// chest's surface"), and the version the user chose then (test E) kept it.
 const BASE_SKIN_OFF: [u32; 4] = [0x5981_b546, 0x5445_1fcd, 0x11a1_bdcf, 0xb987_1841];
 
-/// Decoration kits carried with Vicki's head appearance, paired with their base variant.
-const VICKI_DECORATIONS: [(u32, u32); 2] = [
-    (0x9349_b1d7, 0x44e2_1c90),
-    (0x56c8_472f, 0x44e2_1c90),
-];
+/// Donor model key to exact (wardrobe kit, variant) pairs. See docs/npc-tattoo-evidence.md.
+pub fn original_tattoo_pieces(key: u64) -> &'static [(u32, u32)] {
+    match key {
+        VICKI_KEY => &[(0x9349_b1d7, 0x44e2_1c90), (0x56c8_472f, 0x44e2_1c90)],
+        0xe9de_1709_57de_53d4 => &[(0x3023_b721, 0x44e2_1c90)], // Doug
+        0x9e28_4887_cdd9_4a13 => &[(0x0335_443c, 0x44e2_1c90)], // Marcel
+        0x802a_4242_f589_99e5 => &[(0x598b_2a1e, 0x44e2_1c90)], // Raymond
+        _ => &[],
+    }
+}
 
 const LUCIA_KEY: u64 = 0x6b13_b6b4_3f95_9856;
 const JASON_KEY: u64 = 0xfbf1_dae4_1545_b75d;
@@ -169,7 +174,7 @@ pub struct Lead {
     skin_made: AtomicBool,
     skin_stale: AtomicBool,
     skin_retry: AtomicUsize,
-    /// Composed appearance with Vicki's selected decoration pieces removed.
+    /// Composed appearance with the donor's selected decoration pieces removed.
     filtered_look: Mutex<FilteredLook>,
     /// The last character, outfit, mod-off flag and tattoo filter applied by the game thread.
     seen: Mutex<Option<(u64, usize, bool, bool)>>,
@@ -205,6 +210,7 @@ impl Lead {
             filtered_look: Mutex::new(FilteredLook {
                 state: 0,
                 session: 0,
+                donor: 0,
                 source: None,
                 look: Sixteen([0; 16]),
             }),
@@ -437,7 +443,7 @@ impl Lead {
             return true;
         }
         // Resolve the outfit record and its token for the same appearance passed to dress.
-        let look = self.without_vicki_decorations(look as u64) as usize;
+        let look = self.without_original_tattoos(look as u64) as usize;
         // SAFETY: two of the game's routines with the arguments its own code gives them.
         let (record_of, dress): (OutfitRecordOf, Dress) = unsafe { (std::mem::transmute(at(OUTFIT_RECORD_OF)), std::mem::transmute(at(DRESS))) };
         // SAFETY: as above, on the game's own thread.
@@ -925,15 +931,17 @@ impl Lead {
         self.remember_worn_pieces(look_pieces(look as u64).unwrap_or_default());
     }
 
-    fn strip_vicki_decorations(&self) -> bool {
-        settings::character(self.index).key == VICKI_KEY
-            && !settings::vicki_tattoos(self.index)
-            && !settings::restore()
+    fn tattoo_pieces_to_strip(&self, key: u64) -> &'static [(u32, u32)] {
+        if settings::restore() || settings::keep_original_tattoos(self.index, key) {
+            return &[];
+        }
+        original_tattoo_pieces(key)
     }
 
     fn remember_worn_pieces(&self, mut pieces: Pieces) {
-        if self.strip_vicki_decorations() {
-            pieces.retain(|p| !VICKI_DECORATIONS.contains(p));
+        let exclude = self.tattoo_pieces_to_strip(settings::character(self.index).key);
+        if !exclude.is_empty() {
+            pieces.retain(|p| !exclude.contains(p));
         }
         if let Ok(mut held) = self.wearing_pieces.lock() {
             *held = pieces;
@@ -941,11 +949,10 @@ impl Lead {
     }
 
     /// Filter the appearance the game is about to use, including outfits made by the wardrobe.
-    fn without_vicki_decorations(&self, appearance: u64) -> u64 {
-        if !self.strip_vicki_decorations()
-            || self.other.load(Relaxed) != VICKI_KEY
-            || appearance < 0x1_0000
-        {
+    fn without_original_tattoos(&self, appearance: u64) -> u64 {
+        let donor = settings::character(self.index);
+        let exclude = self.tattoo_pieces_to_strip(donor.key);
+        if exclude.is_empty() || self.other.load(Relaxed) != donor.key || appearance < 0x1_0000 {
             return appearance;
         }
         let mut source = [0; 12];
@@ -956,19 +963,19 @@ impl Lead {
         let Ok(mut cached) = self.filtered_look.try_lock() else {
             return appearance;
         };
-        let session = VICKI_FILTER_SESSION.load(Relaxed);
-        if cached.session == session && cached.source == Some(source) {
+        let session = TATTOO_FILTER_SESSION.load(Relaxed);
+        if cached.session == session && cached.donor == donor.key && cached.source == Some(source) {
             return cached.look.0.as_ptr() as u64;
         }
 
         let Some(mut pieces) = look_pieces(appearance) else {
             return appearance;
         };
-        let removed: Pieces = pieces.iter().filter(|p| VICKI_DECORATIONS.contains(p)).copied().collect();
+        let removed: Pieces = pieces.iter().filter(|p| exclude.contains(p)).copied().collect();
         if removed.is_empty() {
             return appearance;
         }
-        pieces.retain(|p| !VICKI_DECORATIONS.contains(p));
+        pieces.retain(|p| !exclude.contains(p));
         if pieces.is_empty() {
             return appearance;
         }
@@ -978,14 +985,15 @@ impl Lead {
         cached.source = None;
         cached.session = session;
         let Some(out) = compose_pieces(&pieces, &mut cached.state, stale, filed ^ 0x5a5a_0022 ^ self.index as u32) else {
-            say(format_args!("{} wears: Vicki decoration filter could not compose look {:02x?}", self.name, source));
+            say(format_args!("{} wears: {} decoration filter could not compose look {:02x?}", self.name, donor.name, source));
             return appearance;
         };
         cached.look = out;
+        cached.donor = donor.key;
         cached.source = Some(source);
         say(format_args!(
-            "{} wears: Vicki decoration filter kept out {} (source {:02x?}, composed {:02x?})",
-            self.name, shown(&removed), source, &cached.look.0[..12]
+            "{} wears: {} decoration filter kept out {} (source {:02x?}, composed {:02x?})",
+            self.name, donor.name, shown(&removed), source, &cached.look.0[..12]
         ));
         cached.look.0.as_ptr() as u64
     }
@@ -1157,11 +1165,12 @@ struct Sixteen([u8; 16]);
 struct FilteredLook {
     state: u32,
     session: usize,
+    donor: u64,
     source: Option<[u8; 12]>,
     look: Sixteen,
 }
 
-static VICKI_FILTER_SESSION: AtomicUsize = AtomicUsize::new(0);
+static TATTOO_FILTER_SESSION: AtomicUsize = AtomicUsize::new(0);
 
 /// The look descriptor and its composer state are kept together by the caller.
 fn compose_pieces(pieces: &[(u32, u32)], state: &mut u32, stale: bool, filed: u32) -> Option<Sixteen> {
@@ -1259,7 +1268,7 @@ unsafe extern "C" fn outfit_entered(regs: *mut Regs) {
             }
             // The model is shared with the story NPC, so only the active player is filtered here.
             if regs.rcx == local_player() {
-                regs.rdx = lead.without_vicki_decorations(regs.rdx);
+                regs.rdx = lead.without_original_tattoos(regs.rdx);
             }
             return;
         }
@@ -1282,7 +1291,7 @@ unsafe extern "C" fn outfit_entered(regs: *mut Regs) {
         None => {}
     }
     if wearing {
-        regs.rdx = lead.without_vicki_decorations(regs.rdx);
+        regs.rdx = lead.without_original_tattoos(regs.rdx);
     }
 }
 
@@ -2128,7 +2137,7 @@ unsafe extern "C" fn build_entered(regs: *mut Regs) {
         wears_said(lead, "body: theirs (experimental): built from the character's own model, in the look picked", regs.rdx, 0, regs.ret);
         regs.rcx = (regs.rcx & !u64::from(NO_MODEL)) | other;
         if look != 0 {
-            regs.rdx = lead.without_vicki_decorations(look);
+            regs.rdx = lead.without_original_tattoos(look);
         }
         return;
     }
@@ -2138,7 +2147,7 @@ unsafe extern "C" fn build_entered(regs: *mut Regs) {
         regs.rdx = look;
     }
     if wearing {
-        regs.rdx = lead.without_vicki_decorations(regs.rdx);
+        regs.rdx = lead.without_original_tattoos(regs.rdx);
     }
 }
 
@@ -2157,7 +2166,7 @@ unsafe extern "C" fn create_entered(_regs: *mut Regs) {
     MERGES_SAID.store(0, Relaxed);
     KEPT_OUT_SAID.store(0, Relaxed);
     KEPT_STATE.store(0, Relaxed);
-    VICKI_FILTER_SESSION.fetch_add(1, Relaxed);
+    TATTOO_FILTER_SESSION.fetch_add(1, Relaxed);
     // Test 20: what the game put on the leads went with the session before.
     if let Ok(mut view) = GAME_VIEW.lock() {
         *view = [None, None];
@@ -2208,7 +2217,7 @@ unsafe extern "C" fn create_entered(_regs: *mut Regs) {
 }
 
 /// Before the game's every-frame removal of peds, on its own thread: acts on a change of a
-/// lead's character, outfit, Vicki tattoo setting, or the mod on/off.
+/// lead's character, outfit, original tattoo setting, or the mod on/off.
 unsafe extern "C" fn tick(_regs: *mut Regs) {
     if TICKS.fetch_add(1, Relaxed) == 0 {
         say(format_args!("the every-frame hook runs"));
@@ -2227,7 +2236,12 @@ unsafe extern "C" fn tick(_regs: *mut Regs) {
             }
         }
         let key = settings::character(lead.index).key;
-        let now = (key, settings::look(lead.index), settings::restore() || key == 0, lead.strip_vicki_decorations());
+        let now = (
+            key,
+            settings::look(lead.index),
+            settings::restore() || key == 0,
+            !lead.tattoo_pieces_to_strip(key).is_empty(),
+        );
         let before = {
             let Ok(mut seen) = lead.seen.lock() else { continue };
             seen.replace(now)
@@ -2245,7 +2259,7 @@ unsafe extern "C" fn tick(_regs: *mut Regs) {
             }
         } else {
             if before.3 != now.3 && before.0 == now.0 && !before.2 {
-                say(format_args!("{} keeps Vicki's original tattoos: {}", lead.name, if now.3 { "OFF" } else { "ON" }));
+                say(format_args!("{} keeps {}'s original tattoos: {}", lead.name, who, if now.3 { "OFF" } else { "ON" }));
             } else {
                 say(format_args!("{} now plays as {who}, look {}", lead.name, now.1));
             }

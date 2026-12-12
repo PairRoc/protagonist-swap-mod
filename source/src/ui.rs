@@ -138,7 +138,7 @@ fn under(lead: usize) -> Vec<Item> {
         return vec![Item::Moves(lead)];
     }
     let mut list = vec![Item::Outfit(lead), Item::Wardrobe(lead)];
-    if key == settings::VICKI_KEY {
+    if !crate::wears::original_tattoo_pieces(key).is_empty() {
         list.push(Item::OriginalTattoos(lead));
     }
     if settings::BODY_SWITCH && !settings::LEAD_KEYS.contains(&key) {
@@ -238,7 +238,11 @@ fn item_text(item: Item) -> (&'static str, String) {
             ("Outfit", if n == 0 { look.to_string() } else if look >= own { "Base skin".into() } else { format!("{look} of {}", n - 1) })
         }
         Item::Wardrobe(lead) => ("Wardrobe", on_off(settings::wardrobe(lead) != Wardrobe::Off)),
-        Item::OriginalTattoos(lead) => ("Original tattoos", on_off(settings::vicki_tattoos(lead))),
+        Item::OriginalTattoos(lead) => {
+            let key = settings::character(lead).key;
+            let label = if key == settings::VICKI_KEY { "Original tattoos" } else { "Original tattoos (test)" };
+            (label, on_off(settings::keep_original_tattoos(lead, key)))
+        }
         Item::Body(lead) => ("Body", if settings::body_theirs(lead) { "Theirs".into() } else { format!("{}'s own", lead_name(lead)) }),
         Item::Moves(lead) => (
             "Moves",
@@ -269,7 +273,13 @@ fn item_help(item: Item) -> String {
                 format!("Clothes from the game's wardrobe and shops go on {}", short_name(lead))
             }
         }
-        Item::OriginalTattoos(_) => "Show Vicki's original tattoos. Changing this reapplies the selected outfit.".into(),
+        Item::OriginalTattoos(lead) => {
+            if settings::character(lead).key == settings::VICKI_KEY {
+                "Show Vicki's original tattoos. Changing this reapplies the selected outfit.".into()
+            } else {
+                "Test toggle. Off removes the identified tattoo piece if the outfit uses it.".into()
+            }
+        }
         Item::Body(lead) => {
             if settings::body_theirs(lead) {
                 format!("{}'s own body, as {}; load a save to switch body", short_name(lead), lead_name(lead))
@@ -334,7 +344,10 @@ fn change(item: Item, step: i32) {
             crate::log(&format!("menu: {}'s wardrobe {}", lead_name(lead), if w == Wardrobe::Off { "OFF" } else { "ON" }));
         }
         Item::OriginalTattoos(lead) => {
-            settings::set_vicki_tattoos(lead, !settings::vicki_tattoos(lead));
+            let key = settings::character(lead).key;
+            if !crate::wears::original_tattoo_pieces(key).is_empty() {
+                settings::toggle_original_tattoos(lead, key);
+            }
         }
         Item::Body(lead) => {
             settings::set_body(lead, !settings::body_theirs(lead));
