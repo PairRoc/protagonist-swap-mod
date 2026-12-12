@@ -87,6 +87,10 @@ pub fn original_tattoo_pieces(key: u64) -> &'static [(u32, u32)] {
 const LUCIA_KEY: u64 = 0x6b13_b6b4_3f95_9856;
 const JASON_KEY: u64 = 0xfbf1_dae4_1545_b75d;
 
+/// Vicki's head, upper-body skin and lower-body skin kits. These identify her body
+/// independently of the hairstyle and garments in a composed outfit.
+const VICKI_BODY: [u32; 3] = [0xe76e_e9cc, 0x0e90_6361, 0x322b_75c7];
+
 /// Lucia's own body parts (bodypart components of her wardrobe that cs_vicki's has not).
 #[rustfmt::skip]
 const LUCIA_BODY: [u32; 28] = [
@@ -754,10 +758,9 @@ impl Lead {
                 let pieces = look_pieces(appearance);
                 // Lucia's own body in it: put together from nothing for Lucia herself.
                 let hers = self.index == 0 && pieces.as_ref().is_some_and(|p| lucias_body(p));
-                // The guard: an outfit of the game's that holds neither Lucia's own body nor
-                // at least half of the pieces of the look the lead wears has no body to show
-                // (seen 2026-12-05: 20 to 23 pieces, drawn as floating clothes). It is not let
-                // through; the worn look is put on in its place.
+                // The overlap guard catches outfits that arrive as floating clothes.
+                // Lucia as Vicki can keep her head and both body skins even when saved
+                // grooming and clothing drop the overlap below the cutoff.
                 let (held, of) = pieces.as_ref().map_or((0, 0), |p| self.of_worn(p));
                 // Two thirds since alpha 1.1 (0.6.2 had three quarters, 0.5.1 a half). Every
                 // outfit seen without a body held 60% of the worn look's pieces or fewer (21 of
@@ -765,7 +768,12 @@ impl Lead {
                 // save's clothes in place of some of hers): two thirds leaves room both ways.
                 // With the files asked for early (`ready_early`) the game should no longer
                 // hand such an outfit over at a load at all; this stays for what is left.
-                let bodiless = pieces.is_some() && of > 0 && !hers && held * 3 < of * 2;
+                let low_overlap = pieces.is_some() && of > 0 && !hers && held * 3 < of * 2;
+                let bodiless = low_overlap && !(self.index == 0
+                    && self.other.load(Relaxed) == VICKI_KEY
+                    && pieces.as_ref().is_some_and(|p| {
+                        VICKI_BODY.iter().all(|kit| p.iter().any(|(component, _)| component == kit))
+                    }));
                 let through = match mode {
                     Wardrobe::On => !bodiless,
                     _ => !hers && !bodiless,
