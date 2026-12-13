@@ -13,6 +13,7 @@
 
 #![allow(non_snake_case, static_mut_refs, clippy::missing_safety_doc)]
 
+mod body_kits;
 #[allow(dead_code)]
 mod datapatch;
 mod exports;
@@ -45,7 +46,7 @@ use windows_sys::Win32::System::SystemServices::DLL_PROCESS_ATTACH;
 use windows_sys::Win32::System::Threading::{CreateThread, GetCurrentProcess, GetCurrentProcessId};
 
 
-const VERSION: &str = "alpha 2.2 (Vicki wardrobe load fix)";
+const VERSION: &str = "alpha 2.2 (NPC wardrobe load fix)";
 
 /// The game this is for: game_scarlett_master.exe of the Xbox version 1.0.2.1, by its PE header.
 const GAME_MACHINE: u16 = 0x8664;

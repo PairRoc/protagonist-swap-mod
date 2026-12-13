@@ -99,6 +99,7 @@ By default the character goes on Lucia's or Jason's skeleton. Set **Body** to th
 The game still treats them as Lucia or Jason: the protagonist's voice, fighting, phone, missions, and health, stamina and focus with their levels from the workout app.
 
 - **A change of body applies after a load.** Pick it in F5, save, load that save.
+- **Wardrobe on with the protagonist's skeleton.** The mod checks known head and skin kits in the selected preset and the saved outfit. Hair, accessories and item variants can change without counting as a missing body when those kits match. The body table covers 266 NPCs. Other looks use the existing outfit overlap check.
 - **Wardrobe on with their own body (experimental).** The game can apply its assembled outfits, including barber changes, while keeping the chosen character's skeleton. Clothes made for Lucia or Jason can display incorrectly on another skeleton. **Wardrobe Off** uses the outfit selected in F5.
 
 ## Moves
