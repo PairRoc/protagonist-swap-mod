@@ -1,6 +1,6 @@
-# Protagonist Swap Mod — 2.4 Restricted Edition (private)
+# Protagonist Swap Mod — 2.5
 
-**Private, personal use only. Do not make this repository public, fork it publicly, or share builds.**
+
 
 Play the game with **any story character in place of Lucia or Jason**: their own face, body, hair and outfits, with the protagonist's moves, phone, missions and cutscenes unchanged.
 
