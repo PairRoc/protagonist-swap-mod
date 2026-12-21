@@ -110,7 +110,7 @@ Your choices are kept in `protagonist-swap.ini` next to the mod file.
 - **Lucia's grunts and breaths** are not in Vicki's voice yet.
 - **Most of the 312 characters have not been tried.**
 
-## New in this private edition
+## New in this edition
 
 - **Instant wardrobe:** the wardrobe, shops and body armour work right after a switch, with no save and load.
 - **Outfits per character,** with a guard that puts the right clothes back if the game swaps them right after a switch.
