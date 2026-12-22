@@ -2175,6 +2175,7 @@ unsafe extern "C" fn tick(_regs: *mut Regs) {
     presets_tick();
     emptied_check();
     guard_tick();
+    chain_tick();
     IN_TICK.store(false, Relaxed);
 }
 
@@ -2364,6 +2365,14 @@ fn note_presets() {
     let fp = crate::profile::fingerprint(all_slots.iter().map(|s| (s.name, s.a, s.b, s.pieces.as_deref().unwrap_or_default())));
     crate::profile::set_fingerprint(fp);
     say(format_args!("profile: this session started from registry {fp:016x}"));
+    if let Some(cfp) = chain_now() {
+        let (fam, found) = crate::profile::start_family(cfp);
+        if found {
+            say(format_args!("profile: this save is one seen while playing ({cfp:016x}): playthrough {fam:016x} goes on, its outfits are given back"));
+        } else {
+            say(format_args!("profile: this save was not seen while playing ({cfp:016x}): a new playthrough {fam:016x}"));
+        }
+    }
     for (i, n) in notes.iter().enumerate() {
         let n = n.as_deref().unwrap_or_default();
         let (all, scripted) = crate::profile::presets_counts(n);
@@ -2371,6 +2380,48 @@ fn note_presets() {
     }
     if let Ok(mut p) = PRESETS.lock() {
         *p = notes;
+    }
+}
+
+/// Test 4: the chain fingerprint of both leads' slots now (`profile::chain_fingerprint`).
+fn chain_now() -> Option<u64> {
+    let mut all: Vec<crate::registry::SlotState> = Vec::new();
+    let mut current: Vec<u32> = Vec::new();
+    for id in crate::registry::LEAD_IDS.iter() {
+        let (cur, slots) = crate::registry::slots(*id)?;
+        current.extend(cur);
+        all.extend(slots);
+    }
+    if all.is_empty() {
+        return None;
+    }
+    Some(crate::profile::chain_fingerprint(all.iter().map(|s| (s.name, s.a, s.b, s.pieces.as_deref().unwrap_or_default())), &current))
+}
+
+static CHAIN_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+static CHAIN_SAID: AtomicU64 = AtomicU64::new(0);
+
+/// Each frame, every 3 s once the session's slots are noted: the registry as it stands is noted
+/// in this playthrough's chain, so a save made now is recognised after it is loaded.
+fn chain_tick() {
+    if PRESETS_DUE.load(Relaxed) || crate::profile::family() == 0 || local_player() == 0 {
+        return;
+    }
+    let due = CHAIN_AT.lock().is_ok_and(|mut at| {
+        let due = at.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(3));
+        if due {
+            *at = Some(std::time::Instant::now());
+        }
+        due
+    });
+    if !due {
+        return;
+    }
+    if let Some(fp) = chain_now() {
+        let before = crate::profile::family();
+        if crate::profile::seen(fp) && CHAIN_SAID.fetch_add(1, Relaxed) < 60 {
+            say(format_args!("profile: the registry now {fp:016x} (playthrough {before:016x})"));
+        }
     }
 }
 

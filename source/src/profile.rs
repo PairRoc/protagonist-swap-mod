@@ -60,6 +60,9 @@ pub struct Profile {
     pub save: u64,
     /// The session it was kept in (memory only; 0 for one read from a file).
     pub session: u64,
+    /// Test 4: the playthrough it was kept in (`family`; 0: not known). A save made later in the
+    /// same playthrough is recognised by the chain of fingerprints seen while playing.
+    pub family: u64,
 }
 
 impl Profile {
@@ -92,6 +95,7 @@ impl Profile {
         t.push_str(&format!("version = {VERSION}\r\nlead = {}\r\ncharacter = {}\r\n", self.lead, self.character));
         t.push_str(&format!("current = {:08x} {:08x}\r\n", self.current[0], self.current[1]));
         t.push_str(&format!("save = {:016x}\r\n", self.save));
+        t.push_str(&format!("family = {:016x}\r\n", self.family));
         for s in &self.slots {
             let pieces: Vec<String> = s.pieces.iter().map(|(c, v)| format!("{c:08x}:{v:08x}")).collect();
             t.push_str(&format!("slot = {:08x} {:08x} {:08x} | {}\r\n", s.name, s.a, s.b, pieces.join(" ")));
@@ -122,6 +126,7 @@ impl Profile {
                     }
                 }
                 "save" => p.save = u64::from_str_radix(v.strip_prefix("0x").unwrap_or(v), 16).unwrap_or(0),
+                "family" => p.family = u64::from_str_radix(v.strip_prefix("0x").unwrap_or(v), 16).unwrap_or(0),
                 "slot" => {
                     if let Some(slot) = slot_line(v) {
                         p.put(slot);
@@ -341,7 +346,89 @@ pub fn fingerprint<'a>(slots: impl Iterator<Item = (u32, u32, u32, &'a [(u32, u3
 /// Whether profile `p` may be given back in the session `now` (session, fingerprint): kept in
 /// this session, or kept in a session that started from the same registry.
 pub fn usable(p: &Profile, now: (u64, u64)) -> bool {
-    (p.session != 0 && p.session == now.0) || (p.save != 0 && p.save == now.1)
+    (p.session != 0 && p.session == now.0) || (p.save != 0 && p.save == now.1) || (p.family != 0 && p.family == family())
+}
+
+// ---- Test 4: the playthrough, so outfits survive a save and a load ----
+//
+// A save holds the registry as it stood when it was made. While playing, the registry's
+// fingerprint (`chain_fingerprint`: every slot but BASE and the current outfits, which the game
+// rewrites at a load) is noted every few seconds into the chain of this playthrough
+// (`chain.txt`). A load whose fingerprint is in a chain continues that playthrough: its
+// profiles are given back. Any other load starts a new playthrough (nothing is given back).
+
+/// (family, fingerprint) pairs: every fingerprint seen, by playthrough.
+static CHAIN: Mutex<Vec<(u64, u64)>> = Mutex::new(Vec::new());
+static CHAIN_DIRTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The playthrough of this session (0 until the session's slots are noted).
+static FAMILY: Mutex<u64> = Mutex::new(0);
+/// Fingerprints kept per playthrough (the newest).
+const CHAIN_KEEP: usize = 400;
+
+/// The playthrough of this session (0: not known yet).
+pub fn family() -> u64 {
+    FAMILY.lock().map(|f| *f).unwrap_or(0)
+}
+
+/// At the start of a session: the playthrough whose chain holds `fp`, or a new one named `fp`.
+/// Returns (family, whether it was found).
+pub fn start_family(fp: u64) -> (u64, bool) {
+    let found = CHAIN.lock().ok().and_then(|c| c.iter().rev().find(|x| x.1 == fp).map(|x| x.0));
+    let fam = found.unwrap_or(fp);
+    if let Ok(mut f) = FAMILY.lock() {
+        *f = fam;
+    }
+    let _ = seen(fp);
+    (fam, found.is_some())
+}
+
+/// A fingerprint seen while playing: added to this playthrough's chain (true: it is new).
+pub fn seen(fp: u64) -> bool {
+    let fam = family();
+    if fam == 0 {
+        return false;
+    }
+    let Ok(mut c) = CHAIN.lock() else { return false };
+    if c.iter().any(|x| *x == (fam, fp)) {
+        return false;
+    }
+    c.push((fam, fp));
+    let n = c.iter().filter(|x| x.0 == fam).count();
+    if n > CHAIN_KEEP {
+        if let Some(i) = c.iter().position(|x| x.0 == fam) {
+            c.remove(i);
+        }
+    }
+    CHAIN_DIRTY.store(true, std::sync::atomic::Ordering::Relaxed);
+    true
+}
+
+/// The fingerprint a save is recognised by: the slots but BASE and the current outfit names.
+pub fn chain_fingerprint<'a>(slots: impl Iterator<Item = (u32, u32, u32, &'a [(u32, u32)])>, current: &[u32]) -> u64 {
+    fingerprint(slots.filter(|s| s.0 != BASE_NAME && !current.contains(&s.0)))
+}
+
+fn chain_text() -> String {
+    let mut t = String::from("; Protagonist Swap: the fingerprints of the saves seen while playing, by playthrough (family fingerprint).\r\n");
+    if let Ok(c) = CHAIN.lock() {
+        for (fam, fp) in c.iter() {
+            t.push_str(&format!("{fam:016x} {fp:016x}\r\n"));
+        }
+    }
+    t
+}
+
+fn chain_from_text(text: &str) -> Vec<(u64, u64)> {
+    text.lines()
+        .filter(|l| !l.trim_start().starts_with(';'))
+        .filter_map(|l| {
+            let mut w = l.split_whitespace().map(|x| u64::from_str_radix(x, 16));
+            match (w.next(), w.next()) {
+                (Some(Ok(a)), Some(Ok(b))) if a != 0 && b != 0 => Some((a, b)),
+                _ => None,
+            }
+        })
+        .collect()
 }
 
 /// The folder beside the DLL.
@@ -354,6 +441,7 @@ pub fn folder() -> Option<PathBuf> {
 /// thread.
 pub fn remember(mut p: Profile) {
     (p.session, p.save) = session();
+    p.family = family();
     let name = file_name(&p.lead, &p.character);
     let text = p.to_text();
     if let Ok(mut known) = KNOWN.lock() {
@@ -428,6 +516,22 @@ pub fn worker_tick() {
             }
         }
         crate::log(&format!("profile: {n} profile files read from {}{}", dir.display(), if bad.is_empty() { String::new() } else { format!("; not read: {}", bad.join(", ")) }));
+        if let Ok(text) = std::fs::read_to_string(dir.join("chain.txt")) {
+            let old = chain_from_text(&text);
+            let n = old.len();
+            if let Ok(mut c) = CHAIN.lock() {
+                let mut all = old;
+                all.extend(c.drain(..));
+                *c = all;
+            }
+            crate::log(&format!("profile: {n} save fingerprints read from chain.txt"));
+        }
+    }
+    if CHAIN_DIRTY.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        if let Err(e) = write_file(&dir, "chain.txt", &chain_text()) {
+            crate::log(&format!("profile: chain.txt could NOT be written ({e})"));
+            CHAIN_DIRTY.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
     }
     let queued = WRITES.lock().map(|mut w| std::mem::take(&mut *w)).unwrap_or_default();
     for (name, text) in queued {
@@ -455,7 +559,32 @@ mod tests {
             ],
             save: 0,
             session: 0,
+            family: 0,
         }
+    }
+
+    #[test]
+    fn the_chain_is_read_back_and_skips_bad_lines() {
+        let t = "; head\r\n00000000000000aa 00000000000000bb\r\nzz 12\r\n0 5\r\n00000000000000aa 00000000000000cc\r\n";
+        assert_eq!(chain_from_text(t), vec![(0xaa, 0xbb), (0xaa, 0xcc)]);
+    }
+
+    #[test]
+    fn the_chain_fingerprint_leaves_out_base_and_the_current_outfits() {
+        let a = vec![(1u32, 2u32)];
+        let b = vec![(3u32, 4u32)];
+        let with = chain_fingerprint([(BASE_NAME, 0, 0, a.as_slice()), (7, 0, 0, a.as_slice()), (9, SAVED_TAG, 0, a.as_slice())].into_iter(), &[7]);
+        let other = chain_fingerprint([(BASE_NAME, 0, 0, b.as_slice()), (7, 0, 0, b.as_slice()), (9, SAVED_TAG, 0, a.as_slice())].into_iter(), &[7]);
+        assert_eq!(with, other);
+        let changed = chain_fingerprint([(9, SAVED_TAG, 0, b.as_slice())].into_iter(), &[7]);
+        assert_ne!(with, changed);
+    }
+
+    #[test]
+    fn a_family_round_trips_through_the_file() {
+        let mut p = sample();
+        p.family = 0x1234;
+        assert_eq!(Profile::from_text(&p.to_text()).map(|q| q.family), Some(0x1234));
     }
 
     #[test]

@@ -246,7 +246,7 @@ pub enum Profiles {
 static INSTANT: AtomicU8 = AtomicU8::new(3);
 /// Capture by default until giving profiles back has been run in the game (review of test 1:
 /// `on` empties the lead's saved outfits at a switch).
-static PROFILES: AtomicU8 = AtomicU8::new(1);
+static PROFILES: AtomicU8 = AtomicU8::new(2);
 /// After a profile is given back: 0 the player is dressed in the look again (as the plan had it),
 /// 1 the game dresses the lead from its own registry (`0x27718b0`, head-gear byte 0), the
 /// default: with the look, the scripts' repeated STORE of the ped's outfit would write the look
@@ -425,7 +425,7 @@ const HEAD: &str = "\
 ; The Protagonist Swap mod (standalone DLL). Read again while the game runs.
 ; F5 in the game opens the menu, where all of these are set; its changes are written here.
 ; mod: on, or off (both leads as the game has them).
-; vicki_voice: on (the default) or off. PRIVATE: Vicki's own voice on Lucia's lines, only while Lucia plays as Vicki; lines already loaded may keep the old voice until a load.
+; vicki_voice: on (the default) or off: Vicki's own voice on Lucia's lines, only while Lucia plays as Vicki; lines already loaded may keep the old voice until a load.
 ; lucia: lucia (herself), or a character's id as the F5 picker lists them (vicki, mandy, baelux, roxy, raul, mia, kat, ...).   lucia_look: that character's outfit, from 0.
 ; wardrobe: off (always the look above) or on (the game's wardrobe, barber and shops on Lucia).
 ; jason_wardrobe: off or on, the same for Jason.
@@ -437,9 +437,9 @@ const HEAD: &str = "\
 ; characters_own_body: off, or on (VERY EXPERIMENTAL: Lucia and Jason are built from the character's own model; the wardrobe and swap places are not used, and scenes with the partner may break; shows after a load).
 ; lucia_recent, jason_recent: the characters last picked, kept by the mod for the picker.
 ; lucia_was_swapped, jason_was_swapped: kept by the mod (yes once that lead has played as someone else: only then is their own look given back).
-; instant_wardrobe: on (default), store, reset or off: what the mod does right after a switch in the menu so the wardrobe, shops and body armour work without a save and load (TEST; a word it does not know counts as off).
-; wardrobe_profiles: capture (default), on or off: each character keeps their own clothes, hair and saved outfits, in the folder protagonist-swap-wardrobe beside the mod (TEST; capture only writes the files; on also gives them back, but only those kept in this session or at the start of this very save; a word it does not know counts as off).
-; profile_dress: registry (default) or look: how the lead is dressed after a profile is given back (TEST).
+; instant_wardrobe: on (default), store, reset or off: what the mod does right after a switch in the menu so the wardrobe, shops and body armour work without a save and load (a word it does not know counts as off).
+; wardrobe_profiles: on (default), capture or off: each character keeps their own clothes, hair and saved outfits, in the folder protagonist-swap-wardrobe beside the mod, also through a save and load of the same playthrough (capture only writes the files; a word it does not know counts as off).
+; profile_dress: registry (default) or look: how the lead is dressed after a profile is given back.
 ";
 
 pub fn file() -> Option<PathBuf> {
@@ -836,12 +836,12 @@ mod tests {
     /// (on by default, off|0 is off, anything else on; a file without the key leaves it be).
     #[test]
     fn vicki_voice_ini_round_trip() {
-        assert!(HEAD.contains("; vicki_voice: on (the default) or off. PRIVATE:"));
+        assert!(HEAD.contains("; vicki_voice: on (the default) or off: "));
         apply("vicki_voice = off");
         assert!(!voice());
         let t = text_now();
         assert!(t.contains("\r\nvicki_voice = off\r\n"), "{t}");
-        assert!(t.contains("\r\n; vicki_voice: on (the default) or off."));
+        assert!(t.contains("\r\n; vicki_voice: on (the default) or off:"));
         assert_eq!(t.matches("vicki_voice = ").count(), 1);
         VOICE.store(true, Relaxed);
         apply(&t);

@@ -1,16 +1,14 @@
-# Protagonist Swap Mod — 2.5
-
-
+# Protagonist Swap Mod — 3.0
 
 Play the game with **any story character in place of Lucia or Jason**: their own face, body, hair and outfits, with the protagonist's moves, phone, missions and cutscenes unchanged.
 
-This private edition adds three things to the public alpha 2.4:
-
-- **Vicki's voice.** While Lucia plays as Vicki, Lucia's lines are spoken in Vicki's voice, in gameplay and in the cutscenes (211 scenes).
-- **The instant wardrobe.** After a switch in F5, the game's wardrobe, clothes shops and body armour work on the new character right away. No save and load needed.
-- **Outfits per character.** Each character keeps the outfit they wore. Switch to someone else and back, and they come back dressed as you left them.
+**New in 3.0: the wardrobe update.**
+- **Instant wardrobe:** after you switch character in F5, the game's wardrobe, clothes shops, barber and body armour work on the new character right away. No more save and load.
+- **Outfits per character:** every character keeps their own clothes, hair and saved outfits. Switch from Vicki to Mandy to Roxy and back, and each one comes back dressed as you left her, even after you save and load.
 
 It is **one file you drop in**. It works with **VODKA** and **Larp More Better**, and has its own menu on **F5** (or a key of your choice).
+
+![Lucia playing as Vicki in a story scene, with the F5 menu open](images/vicki-story-scene-with-menu-2.3.jpg)
 
 **Works with:** the Xbox version of the game, **1.0.2.1** only. No game files are included; you need your own copy.
 
@@ -40,36 +38,48 @@ The list is in groups:
 - **Others**: characters whose name does not say which they are.
 - **Experimental**: men for Lucia, women for Jason. The character goes on the protagonist's own skeleton, so some look wrong; men on Lucia have stretched hands.
 
+Each character comes with their own outfits, from 9 for Mandy to 45 for Cal and Raul.
+
+## Vicki's voice
+
+While Lucia plays as Vicki, Lucia's lines are spoken in **Vicki's voice**, in gameplay and in the cutscenes (211 scenes). It is built into the mod file, which is why the file is about 800 MB. Turn it on or off with **Vicki voice** in Lucia's card in F5. Lucia's grunts and breaths are not in Vicki's voice yet.
+
+The voice is for personal use only: do not extract it, share it on its own, or use it to train other voices.
+
+## Screenshots
+
+All taken in the game with the mod, in its own story scenes and gameplay.
+
+| | |
+|---|---|
+| ![Lucia as Vicki and Jason as Raul in a park, in gameplay](images/vicki-and-raul-park-gameplay.jpg) | ![Lucia as Vicki with Jason in a story scene](images/vicki-and-jason-story-scene.jpg) |
+| Vicki and Raul in the open world | Vicki and Jason in a story scene |
+| ![Lucia as Vicki with Jason, close up in a story scene](images/vicki-and-jason-close-up.jpg) | ![Vicki and Raul in a story scene](images/vicki-and-raul-story-scene.jpg) |
+| Vicki and Jason, close up in a story scene | Vicki and Raul in a story scene |
+| ![Raul in place of Jason, in gameplay](images/raul-gameplay.jpg) | ![Raul and Vicki in the open world](images/raul-and-vicki-open-world.jpg) |
+| Raul in place of Jason, in gameplay | Raul and Vicki in the open world |
+
 ## Install
 
-Download **`protagonist-swap.dll`** from this repository's **Releases** page (about 800 MB: the voice is inside it). Close the game, then put it in the runtime's `mods` folder, replacing the old one:
+Download **`protagonist-swap.dll`** and the two installers from the **Releases** page. Close the game, then:
 
-| Runtime | Goes into |
+| Runtime | Put `protagonist-swap.dll` into |
 |---|---|
 | **VODKA** | `mods\` next to `vodka.exe` |
 | **Larp More Better** | `mods\` in the main folder (the one with `bin\`), or `bin\mods\` |
 
-Or put the DLL next to **`Install for VODKA.cmd`** / **`Install for Larp More Better.cmd`** and drag your runtime's folder onto the installer. It copies the file to the right place and keeps your old one as `protagonist-swap.dll.before-private`.
+Or put the DLL next to **`Install for VODKA.cmd`** / **`Install for Larp More Better.cmd`** and drag your runtime's folder onto the installer. It copies the file to the right place and keeps your old one as `protagonist-swap.dll.before-3.0`.
 
-**For outfits per character**, open `protagonist-swap.ini` (next to the mod file, made at the first start) and set:
+**Updating from an earlier version:** install the same way; your settings and saves carry over. If the F5 menu gets stuck, close the game, delete `protagonist-swap.ini` in your `mods` folder and start again.
 
-```
-wardrobe_profiles = on
-```
-
-The mod writes `capture` there by default, which only remembers outfits and never gives them back.
-
-**Remove:** put your normal `protagonist-swap.dll` back. The game files are never changed.
-
-Do **not** use it together with The Vicki Mod, the public Protagonist Swap DLL, or Menyoo's "Wear Appearance Mode": they all change the protagonists' look in the same places.
+Do **not** use it together with The Vicki Mod or with Menyoo's "Wear Appearance Mode": they change the protagonists' look in the same places.
 
 ## How to use it
 
 1. **Start the game and load your save.**
 2. **Press F5** (Xbox controller: RB + D-pad Right) and choose who **Lucia plays as** and who **Jason plays as**: Left/Right steps through the main cast, and **Enter** (or A) opens the pictures of everyone, with a search. They change at once.
-3. **Dress them.** Use the game's wardrobe, clothes shops and barber as usual, right after the switch. Or pick one of the character's own outfits on the **Outfit** row in F5.
-4. **Switch freely.** With `wardrobe_profiles = on`, every character keeps what they wore. The outfits are kept in the `protagonist-swap-wardrobe` folder next to the mod file.
-5. **Vicki's voice:** set Lucia to **Vicki** and **Vicki voice** to **On** in Lucia's card.
+3. **Dress them.** Use the game's wardrobe, clothes shops and barber right away, or pick one of the character's own outfits on the **Outfit** row in F5.
+4. **Switch freely.** Every character keeps what they wore, also through a save and load. The outfits are kept in the `protagonist-swap-wardrobe` folder next to the mod file.
 
 Good to know:
 
@@ -87,44 +97,44 @@ The **Moves** row picks how the protagonist fights: their own moves, the other p
 
 ## Swap places
 
-Set **Swap places** to **On** in F5 and the game's own copy of the character you play as is shown as Lucia (or Jason) instead, so nobody is doubled in scenes.
+Set **Swap places** to **On** in F5 and the game's own copy of the character you play as is shown as Lucia (or Jason) instead, so nobody is doubled in scenes. It shows the next time the game brings that character in.
 
 ## The F5 menu
 
-Lucia and Jason each have a card. Up/Down choose a row, Left/Right change it, F5 (or your menu key) closes it.
+Lucia and Jason each have a card. Up/Down choose a row, Left/Right change it, F5 (or your menu key) closes it. The line at the bottom says what the row you are on does.
 
 - **Lucia plays as** / **Jason plays as**: the character, or Herself / Himself. **Enter** (or A) opens the grid of everyone, with the game's own portraits for the main characters and initials for the rest.
 - **Outfit**: that character's own outfit, from 0. Vicki has one more after her last, **Base skin**.
 - **Wardrobe**: **On**, clothes from the game's wardrobe and shops go on the character; **Off**, the character stays in the outfit above.
 - **Vicki voice** (Lucia's card, when she plays as Vicki): On or Off.
-- **Body**, **Moves**, **Swap places**, **Mod**, **Menu key**: as in the public version.
+- **Body**, **Moves**, **Swap places**, **Mod** and **Menu key**.
 
 Your choices are kept in `protagonist-swap.ini` next to the mod file.
 
+## Removing the mod
+
+A save made as another character keeps that character's clothes as the protagonist's outfit. Before removing the mod: open the menu, set Lucia and Jason to themselves, save the game, load that save once, dress them at the wardrobe if anything looks off, **save again**, quit. Then delete the mod file. A one-press **Clean up for removal** is coming in the next update.
+
 ## Known issues
 
-- **Larp More Better has not been tested yet.** VODKA 0.7.7 has.
-- **Outfits per character are kept within one play session.** After a save and reload they are not given back yet; the characters start from what the save holds.
-- **The saved-outfit list at the wardrobe** is still shared between characters; only what each one wears is kept per character.
-- **Right after a switch,** the game sometimes puts the previous character's clothes back for a moment; the mod puts the right ones back on within a second or two.
-- **Lucia's grunts and breaths** are not in Vicki's voice yet.
+- **Larp More Better has had less play than VODKA.**
+- **The saved-outfit list at the wardrobe** is shared between characters; what each one wears is kept per character.
+- **Right after a switch,** the previous character's clothes can show for a moment before the right ones go back on.
 - **Most of the 312 characters have not been tried.**
+- **Jason's side is less tested than Lucia's.**
 
-## New in this edition
+## Coming next
 
-- **Instant wardrobe:** the wardrobe, shops and body armour work right after a switch, with no save and load.
-- **Outfits per character,** with a guard that puts the right clothes back if the game swaps them right after a switch.
-- **Larp More Better support:** an installer for it; the mod loads from its `mods` folder.
-- **Vicki's voice** in gameplay and in 211 cutscenes, built into the DLL.
-- Everything in the public **alpha 2.4**: the picture-grid character menu.
+- **Every NPC in the game** in the character list, not just the story characters.
+- **Clean up for removal:** one press in F5 puts Lucia and Jason back to normal in your save.
 
 ## Reporting a problem
 
-Look at `protagonist-swap.log` (next to the mod file): it says whether the mod found the game, placed its hooks, and every switch and dress. Lines starting with `instant:`, `profile:` and `guard:` are the new wardrobe.
+Send `protagonist-swap.log` (next to the mod file): it says whether the mod found the game, placed its hooks, and every switch and dress.
 
 ## Licence, source and credits
 
-The code is GPL-3.0-or-later (see `LICENSE`). The complete source is in `source\`. That covers the code only; it gives no rights to any game audio or voices.
+The code is GPL-3.0-or-later (see `LICENSE`). The complete source is in `source\`. The licence covers the code only; it gives no rights to any game audio or voices.
 
 - The hook mechanism is ported from Darner (`callhook`, by TrustNo1 and Darner's contributors).
 - Everything else is this mod's own code.

@@ -203,7 +203,7 @@ unsafe extern "system" fn worker(_: *mut c_void) -> u32 {
         GetCurrentProcessId()
     ));
     logring::text(format!(
-        "VV built into Protagonist Swap (PRIVATE build); gate {} until Protagonist Swap's settings are read (vicki_voice on + mod on + Lucia as Vicki)",
+        "VV built into Protagonist Swap; gate {} until Protagonist Swap's settings are read (vicki_voice on + mod on + Lucia as Vicki)",
         if gate_on() { "ON" } else { "OFF" }
     ));
     if let Some(name) = separate_dll() {
@@ -490,13 +490,23 @@ fn host_is_vodka(host: &Path) -> bool {
 }
 
 /// The game dir from files and the environment only (no waiting):
-/// 1. game-dir.txt beside the host exe (VODKA writes it; as before, and the only step on VODKA);
+/// 1. game-dir.txt beside the host exe (VODKA writes it; as before), then LARP_GAME_DIR (the VODKA
+/// launcher and larp set it);
 /// 2. CNF / larp-more-better: the exe is `<root>\bin\larp*.exe` and game-dir.txt is in `<root>`;
 /// 3. Darner: DARNER_GAME_DIR (its start .cmd sets it).
 fn game_dir_from_files() -> Option<(PathBuf, &'static str)> {
     let host = win::module_path(std::ptr::null_mut());
     if let Some(d) = dir_from_file(&host.with_file_name("game-dir.txt")) {
         return Some((d, "game-dir.txt beside the host exe"));
+    }
+    // The VODKA launcher writes no game-dir.txt beside vodka.exe (seen 2026-12-21: the voice then
+    // looked in VODKA's image cache and stayed off); it gives the game folder as LARP_GAME_DIR,
+    // as larp does. A folder that holds the story archive is taken.
+    if let Ok(v) = std::env::var("LARP_GAME_DIR") {
+        let d = PathBuf::from(v.trim().trim_matches('"'));
+        if d.join("pack").join("story000").join("story000.rpf").is_file() {
+            return Some((d, "LARP_GAME_DIR"));
+        }
     }
     if host_is_vodka(&host) {
         return None;
