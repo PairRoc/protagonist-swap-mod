@@ -58,12 +58,12 @@ use windows_sys::Win32::System::SystemServices::DLL_PROCESS_ATTACH;
 use windows_sys::Win32::System::Threading::{CreateThread, GetCurrentProcess, GetCurrentProcessId};
 
 
-const VERSION: &str = "3.0";
+const VERSION: &str = "3.1";
 
 /// The hosts the built-in voice starts on. The installer (install.ps1) looks for this exact text
 /// in the DLL's bytes before it installs on a host other than VODKA; it is written into the
 /// voice's start line below, so it stays in the binary.
-const VOICE_HOSTS: &str = "vicki voice hosts: vodka larp darner";
+const VOICE_HOSTS: &str = "vicki voice hosts: vodka larp darner hustler";
 
 /// The runtime this DLL runs in, by the host exe's file name: `vodka.exe`, `larp*.exe` (CNF /
 /// LarpCity, larp-more-better incl. larp-znver5 / larp-alderlake) or `darner*.exe`.
@@ -77,8 +77,25 @@ fn host_kind(host: &std::path::Path) -> Option<&'static str> {
         Some("larp")
     } else if name.starts_with("darner") {
         Some("darner")
+    } else if name.starts_with("hustler") {
+        // Hustler (CoinTosser): the game itself is the exe, made into a PC program.
+        Some("hustler")
     } else {
         None
+    }
+}
+
+/// The module whose imports stand for the console's system: the host exe on VODKA, larp and
+/// Darner; under Hustler the game itself is the exe and its system is hustler_game.dll, which
+/// imports NtReadFile, GetAsyncKeyState, XInputGetState and GetRawInputData as those hosts do.
+pub(crate) fn import_host() -> usize {
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    let name: Vec<u16> = "hustler_game.dll\0".encode_utf16().collect();
+    let hustler = unsafe { GetModuleHandleW(name.as_ptr()) } as usize;
+    if hustler != 0 {
+        hustler
+    } else {
+        unsafe { GetModuleHandleW(std::ptr::null()) as usize }
     }
 }
 
@@ -86,6 +103,9 @@ fn host_kind(host: &std::path::Path) -> Option<&'static str> {
 const GAME_MACHINE: u16 = 0x8664;
 const GAME_TIMESTAMP: u32 = 0x6AF7_83D4;
 const GAME_SIZE_OF_IMAGE: u32 = 0x0B06_D000;
+/// The same game as Hustler's builder makes it into a PC program (hustler.exe): its own code, two
+/// sections added at the end, so the image is a little larger.
+const HUSTLER_SIZE_OF_IMAGE: u32 = 0x0B07_3000;
 
 /// This DLL's own path, and how it came in.
 pub(crate) static SELF_PATH: OnceLock<PathBuf> = OnceLock::new();
@@ -343,7 +363,8 @@ unsafe fn is_game_header(process: *mut c_void, base: usize) -> bool {
     }
     let u16_at = |o: usize| u16::from_le_bytes([h[o], h[o + 1]]);
     let u32_at = |o: usize| u32::from_le_bytes([h[o], h[o + 1], h[o + 2], h[o + 3]]);
+    let size = u32_at(pe + 24 + 56);
     u16_at(pe + 4) == GAME_MACHINE
         && u32_at(pe + 8) == GAME_TIMESTAMP
-        && u32_at(pe + 24 + 56) == GAME_SIZE_OF_IMAGE
+        && (size == GAME_SIZE_OF_IMAGE || size == HUSTLER_SIZE_OF_IMAGE)
 }

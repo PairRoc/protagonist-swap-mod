@@ -375,6 +375,8 @@ unsafe extern "system" fn worker(_: *mut c_void) -> u32 {
     } else {
         if cfg.hook_h2 {
             hooks::install_h2();
+            // Hustler: its own reads of the game's files (overlapped ReadFile, then the wait).
+            hooks::install_hustler_reads();
         } else {
             logring::text("HOOK H2 off by ini");
         }
@@ -547,8 +549,7 @@ pub(crate) fn game_dir_for_log() -> (Option<PathBuf>, &'static str) {
 
 /// Whether the host exe imports ntdll!NtReadFile (H2's slot). Without it the voice cannot splice.
 pub(crate) fn host_imports_ntreadfile() -> bool {
-    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-    let host = unsafe { GetModuleHandleW(std::ptr::null()) } as usize;
+    let host = crate::import_host();
     host != 0 && win::import_slot(host, "ntdll.dll", "NtReadFile").is_some()
 }
 
@@ -717,7 +718,8 @@ fn is_game_header(base: usize) -> bool {
     }
     let u16_at = |o: usize| u16::from_le_bytes([h[o], h[o + 1]]);
     let u32_at = |o: usize| u32::from_le_bytes([h[o], h[o + 1], h[o + 2], h[o + 3]]);
-    u16_at(pe + 4) == GAME_MACHINE && u32_at(pe + 8) == GAME_TIMESTAMP && u32_at(pe + 24 + 56) == GAME_SIZE_OF_IMAGE
+    // Hustler's hustler.exe is the same game with two sections added (0x0B07_3000).
+    u16_at(pe + 4) == GAME_MACHINE && u32_at(pe + 8) == GAME_TIMESTAMP && matches!(u32_at(pe + 24 + 56), GAME_SIZE_OF_IMAGE | 0x0B07_3000)
 }
 
 fn is_mapped_image(base: usize) -> bool {

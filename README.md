@@ -1,12 +1,14 @@
-# Protagonist Swap Mod — 3.0
+# Protagonist Swap Mod — 3.1
 
 Play the game with **any story character in place of Lucia or Jason**: their own face, body, hair and outfits, with the protagonist's moves, phone, missions and cutscenes unchanged.
 
-**New in 3.0: the wardrobe update.**
+**New in 3.1: Hustler support.** The same one file now also works in **Hustler**, the runtime that turns the game into a PC program. The F5 menu, every character, instant wardrobe, outfits per character and Vicki's voice work there as they do in VODKA. Use **`Install for Hustler.cmd`**: it puts the mod in `bin\mods\` and turns mods on in Hustler's `START.cmd`, which has them off by default.
+
+**From 3.0: the wardrobe update.**
 - **Instant wardrobe:** after you switch character in F5, the game's wardrobe, clothes shops, barber and body armour work on the new character right away. No more save and load.
 - **Outfits per character:** every character keeps their own clothes, hair and saved outfits. Switch from Vicki to Mandy to Roxy and back, and each one comes back dressed as you left her, even after you save and load.
 
-It is **one file you drop in**. It works with **VODKA** and **Larp More Better**, and has its own menu on **F5** (or a key of your choice).
+It is **one file you drop in**. It works with **VODKA**, **Larp More Better** and **Hustler**, and has its own menu on **F5** (or a key of your choice).
 
 ![Lucia playing as Vicki in a story scene, with the F5 menu open](images/vicki-story-scene-with-menu-2.3.jpg)
 
@@ -15,6 +17,8 @@ It is **one file you drop in**. It works with **VODKA** and **Larp More Better**
 **VODKA** is a separate project; get it at https://github.com/skuza-oss/vodka
 
 **Larp More Better** is a separate project too; get it at https://github.com/larp-more-better/larp-more-better
+
+**Hustler** is a separate project too, by CoinTosser.
 
 ## Who you can play as
 
@@ -61,14 +65,15 @@ All taken in the game with the mod, in its own story scenes and gameplay.
 
 ## Install
 
-Download **`protagonist-swap.dll`** and the two installers from the **Releases** page. Close the game, then:
+Download **`protagonist-swap.dll`** and the three installers from the **Releases** page. Close the game, then:
 
 | Runtime | Put `protagonist-swap.dll` into |
 |---|---|
 | **VODKA** | `mods\` next to `vodka.exe` |
 | **Larp More Better** | `mods\` in the main folder (the one with `bin\`), or `bin\mods\` |
+| **Hustler** | `bin\mods\` next to `hustler.exe`, and take the line `set "LARP_NO_MODS=1"` out of `START.cmd` |
 
-Or put the DLL next to **`Install for VODKA.cmd`** / **`Install for Larp More Better.cmd`** and drag your runtime's folder onto the installer. It copies the file to the right place and keeps your old one as `protagonist-swap.dll.before-3.0`.
+Or put the DLL next to **`Install for VODKA.cmd`** / **`Install for Larp More Better.cmd`** / **`Install for Hustler.cmd`** and drag your runtime's folder onto the installer. It copies the file to the right place and keeps your old one as `protagonist-swap.dll.before-3.1`. The Hustler installer also turns mods on in `START.cmd` and keeps the original as `START.cmd.before-protagonist-swap`.
 
 **Updating from an earlier version:** install the same way; your settings and saves carry over. If the F5 menu gets stuck, close the game, delete `protagonist-swap.ini` in your `mods` folder and start again.
 
@@ -117,7 +122,8 @@ A save made as another character keeps that character's clothes as the protagoni
 
 ## Known issues
 
-- **Larp More Better has had less play than VODKA.**
+- **Larp More Better has had less play than VODKA, and Hustler the least.** On Hustler the menu, swaps and outfits were tested; Vicki's voice is in place but has had little play there.
+- **On Hustler, F5 is also Hustler's own key** for its on-foot mode, so opening the menu toggles that too. Pick another key on the **Menu key** row in F5 (F11, for example).
 - **The saved-outfit list at the wardrobe** is shared between characters; what each one wears is kept per character.
 - **Right after a switch,** the previous character's clothes can show for a moment before the right ones go back on.
 - **Most of the 312 characters have not been tried.**
