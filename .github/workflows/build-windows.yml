@@ -24,9 +24,7 @@ jobs:
         run: |
           rustup target add x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          rustc --edition=2021 --test src/body_kits.rs -o "$env:RUNNER_TEMP/wardrobe-tests.exe"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "$env:RUNNER_TEMP/wardrobe-tests.exe"
+          cargo test --locked --lib --target x86_64-pc-windows-msvc -- --test-threads=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo build --locked --release --target x86_64-pc-windows-msvc
 
@@ -43,11 +41,10 @@ jobs:
           }
           Write-Host "Verified Windows x64 DLL: $($bytes.Length) bytes"
 
-          New-Item -ItemType Directory -Force -Path @('artifact/for-CNF', 'artifact/for-Darner', 'artifact/for-VODKA') | Out-Null
-          Copy-Item $dll.Path 'artifact/for-CNF/winmm.dll'
-          Copy-Item $dll.Path 'artifact/for-Darner/protagonist-swap.dll'
-          Copy-Item $dll.Path 'artifact/for-VODKA/protagonist-swap.dll'
-          Copy-Item -LiteralPath @('Install for CNF.cmd', 'Install for Darner.cmd', 'Install for VODKA.cmd', 'LICENSE', 'README.md') -Destination 'artifact/'
+          New-Item -ItemType Directory -Force -Path 'artifact/docs' | Out-Null
+          Copy-Item $dll.Path 'artifact/protagonist-swap.dll'
+          Copy-Item -LiteralPath @('Install for Hustler.cmd', 'Install for Larp More Better.cmd', 'Install for VODKA.cmd', 'LICENSE', 'README.md') -Destination 'artifact/'
+          Copy-Item -LiteralPath 'docs/npc-tattoo-evidence.md' -Destination 'artifact/docs/'
           "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA" | Set-Content 'artifact/SOURCE.txt'
 
       - name: Upload mod

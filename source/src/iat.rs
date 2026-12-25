@@ -212,7 +212,7 @@ unsafe extern "system" fn raw_input_data(input: *mut c_void, command: u32, data:
 
 /// Points the host exe's imports at ours. Returns how many were changed, for the log.
 pub fn install() -> String {
-    let base = unsafe { GetModuleHandleW(std::ptr::null()) } as usize;
+    let base = crate::import_host();
     let mut done = Vec::new();
     for (dll, name, ours, real) in [
         ("user32.dll", "GetAsyncKeyState", async_key_state as *const () as usize, &REAL_ASYNC),
